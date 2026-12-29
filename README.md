@@ -65,4 +65,4 @@ vfill(c, S.fg, () => {
 
 ## Licence
 
-MIT, see `LICENSE.txt`. Third party notices are in `NOTICE.txt`.
+MIT, see `LICENSE`. Third party notices are in `NOTICE.txt`.

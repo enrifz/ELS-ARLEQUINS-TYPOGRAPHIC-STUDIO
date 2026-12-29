@@ -1,4 +1,5 @@
 {
+const VER = (document.currentScript?.src || '').split('?v=')[1] || '', ver = VER ? '?v=' + VER : ''; // set when the site is put online, so a browser never mixes files of two versions
 const $ = s => document.querySelector(s);
 function h(tag, a = {}, ...kids) { const e = document.createElement(tag); for (const [k, v] of Object.entries(a)) { if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else if (k === 'style') e.style.cssText = v; else if (v === true) e.setAttribute(k, ''); else if (v !== false && v != null) k in e && !k.includes('-') && k !== 'list' ? e[k] = v : e.setAttribute(k, v); } e.append(...kids.flat().filter(x => x != null && x !== false)); return e; }
 const ico = (d) => { const t = document.createElement('template'); t.innerHTML = `<svg class="i" viewBox="0 0 24 24"><path d="${d}"/></svg>`; return t.content.firstChild; };
@@ -42,7 +43,7 @@ const RUN = /^(helix|vinyl|sphere|orbitext|spiral|twist|accordion|globes|drums|r
 const fit = (id, t) => { if (byId[id].sys) { const w = t.trim().split(/\s+/); return t.includes('\n') ? t : w.length > 4 ? Array.from({ length: Math.ceil(w.length / 2) }, (_, i) => w.slice(i * 2, i * 2 + 2).join(' ')).join('\n') : w.join('\n'); } if (ROWS[id]) return Array(ROWS[id]).fill(t.replace(/\s+/g, ' ').trim()).join('\n'); if (RUN.test(id)) { t = t.replace(/\s+/g, ' ').trim(); const w = t.split(' ').length, n = id === 'cells' ? Math.ceil(18 / w) : t.length < 14 ? FEW[id] || 1 : 1; return Array(n).fill(t).join(' '); } return t.includes('\n') || t.split(/\s+/).length > 6 ? t : t.trim().replace(/\s+/g, '\n'); };
 // every card shows a still picture straight away; cards on screen then come alive one after another
 const POST_N = {}, momentOf = id => POSTER_AT[id] ?? .3; POSTERS.forEach((id, i) => POST_N[id] = i);
-function poster(el, id) { const i = POST_N[id]; if (i === undefined || el.dataset.p === id) return; el.dataset.p = id; const n = i % 12, x = ((n % 4) * 324 + 2) / 976, y = (Math.floor(n / 4) * 404 + 2) / 812; el.style.background = `url(posters/${Math.floor(i / 12)}.webp) ${x * 100}% ${y * 100}%/405% 303%`; }
+function poster(el, id) { const i = POST_N[id]; if (i === undefined || el.dataset.p === id) return; el.dataset.p = id; const n = i % 12, x = ((n % 4) * 324 + 2) / 976, y = (Math.floor(n / 4) * 404 + 2) / 812; el.style.background = `url(posters/${Math.floor(i / 12)}.webp${ver}) ${x * 100}% ${y * 100}%/405% 303%`; }
 // sections rise once, the first time they are reached
 const seen1 = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.remove('pre'); seen1.unobserve(e.target); } }), { rootMargin: '0px 0px -8% 0px' });
 const onView = new Set(), near = new IntersectionObserver(es => es.forEach(e => { if (!e.isIntersecting) return; near.unobserve(e.target); const own = e.target.card; (own ? [own] : cards.filter(c => c.sec === e.target)).forEach(c => poster(c.pic, c.f.id)); }), { rootMargin: '900px' });
@@ -259,7 +260,7 @@ let gentle = false; try { gentle = !!sessionStorage.getItem('els-run'); sessionS
 const lane = S => draw.w && (draw.gl || !usesGL(S)) ? 'w' : 'l', post = (l, m, move) => l === 'w' ? draw.w.postMessage(m, move || []) : draw.local(m);
 function give(l, id, cls) { const c = h('canvas', { className: cls || '' }); if (l === 'w') { const o = c.transferControlToOffscreen(); draw.w.postMessage({ t: 'canvas', id, c: o }, [o]); } else draw.local({ t: 'canvas', id, c }); return c; } // a canvas the drawing thread can reach
 function thread(got) { // starts a drawing thread and resolves when it is ready
-  return new Promise((ok, no) => { let w; try { if (!window.OffscreenCanvas || !window.Worker || !HTMLCanvasElement.prototype.transferControlToOffscreen || !OffscreenCanvas.prototype.transferToImageBitmap) throw 0; w = new Worker('render-worker.js' + (LITE ? '?lite' : '')); } catch { return no(new Error('no thread')); }
+  return new Promise((ok, no) => { let w; try { if (!window.OffscreenCanvas || !window.Worker || !HTMLCanvasElement.prototype.transferControlToOffscreen || !OffscreenCanvas.prototype.transferToImageBitmap) throw 0; w = new Worker('render-worker.js?v=' + VER + (LITE ? '&lite' : '')); } catch { return no(new Error('no thread')); }
     const T = { w, got }, t = setTimeout(() => { w.terminate(); no(new Error('no thread')); }, 20000); w.onerror = e => { e.preventDefault?.(); console.error(e.message || 'The drawing thread stopped.'); clearTimeout(t); if (T.ready) T.fail?.(); else { w.terminate(); no(new Error('no thread')); } };
     w.onmessage = e => { if (e.data.t === 'ready') { clearTimeout(t); T.ready = e.data; ok(T); } else T.got(e.data); }; });
 }

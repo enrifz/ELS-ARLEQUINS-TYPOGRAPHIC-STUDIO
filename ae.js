@@ -254,7 +254,7 @@ const JSX = `// Els Arlequins Typographic Studio, After Effects export
   }
 
   var folder = null; try { folder = new File($.fileName).parent; } catch (e8) { }
-  app.beginUndoGroup("Type motion: " + D.name);
+  app.beginUndoGroup("Els Arlequins: " + D.name);
   try {
     if (!app.project) { app.newProject(); }
     comp = app.project.items.addComp(D.name, D.w, D.h, 1, D.dur, D.fps); comp.bgColor = D.bg;
