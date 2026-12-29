@@ -35,20 +35,53 @@ function step(d) { if (!hist[hi + d]) return; hi += d; S = JSON.parse(hist[hi]);
 function bar() { $('#undo').disabled = hi <= 0; $('#redo').disabled = hi >= hist.length - 1; if (document.activeElement !== $('#name')) $('#name').value = S.name; }
 
 /* ---------- gallery ---------- */
-const cards = []; let cat = 'All', tryT = '';
+const cards = []; let cat = 'All', tryT = '', view = 'rows'; const REMEMBER = 'els-arlequins';
+const kept = (() => { try { return JSON.parse(localStorage.getItem(REMEMBER)) || {}; } catch { return {}; } })(), keep = o => { Object.assign(kept, o); try { localStorage.setItem(REMEMBER, JSON.stringify(kept)); } catch { } };
 // shape someone's words to what an effect needs: repeated rows, one long run, or one word per line
 const RUN = /^(helix|vinyl|sphere|orbitext|spiral|twist|accordion|globes|drums|ribbons|plates|cubes|network|blobs|tumble|pendulum|bento|lines|torus|mobius|bulge|corridor|boxes|cells|glitch)$/, FEW = { cells: 18, tumble: 3, boxes: 2, helix: 2, sphere: 1, orbitext: 6, spiral: 1, vinyl: 1 }, ROWS = { slit: 5, swirl: 5, lens: 10 };
 const fit = (id, t) => { if (byId[id].sys) { const w = t.trim().split(/\s+/); return t.includes('\n') ? t : w.length > 4 ? Array.from({ length: Math.ceil(w.length / 2) }, (_, i) => w.slice(i * 2, i * 2 + 2).join(' ')).join('\n') : w.join('\n'); } if (ROWS[id]) return Array(ROWS[id]).fill(t.replace(/\s+/g, ' ').trim()).join('\n'); if (RUN.test(id)) { t = t.replace(/\s+/g, ' ').trim(); const w = t.split(' ').length, n = id === 'cells' ? Math.ceil(18 / w) : t.length < 14 ? FEW[id] || 1 : 1; return Array(n).fill(t).join(' '); } return t.includes('\n') || t.split(/\s+/).length > 6 ? t : t.trim().replace(/\s+/g, '\n'); };
-function chips() { $('#chips').replaceChildren(...['All', ...CATS].map(c => h('button', { 'aria-pressed': String(c === cat), onclick: () => { cat = c; chips(); cards.forEach(k => k.el.hidden = c !== 'All' && k.f.cat !== c); } }, c))); }
 // every card shows a still picture straight away; cards on screen then come alive one after another
 const POST_N = {}, momentOf = id => POSTER_AT[id] ?? .3; POSTERS.forEach((id, i) => POST_N[id] = i);
 function poster(el, id) { const i = POST_N[id]; if (i === undefined || el.dataset.p === id) return; el.dataset.p = id; const n = i % 12, x = ((n % 4) * 324 + 2) / 976, y = (Math.floor(n / 4) * 404 + 2) / 812; el.style.background = `url(posters/${Math.floor(i / 12)}.webp) ${x * 100}% ${y * 100}%/405% 303%`; }
-const onView = new Set(), near = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { poster(e.target.firstChild, e.target.dataset.id); near.unobserve(e.target); } }), { rootMargin: '900px' });
-const io = new IntersectionObserver(es => es.forEach(e => { const c = e.target.card; if (e.isIntersecting) onView.add(c); else { onView.delete(c); c.cv?.remove(); c.cv = null; c.live = false; c.stale = 1; } }), { rootMargin: '60px' });
-FX.forEach((f, i) => { const pic = h('i'), el = h('button', { className: 'card', 'aria-label': 'Open ' + f.name, 'data-id': f.id, onclick: () => openFx(f.id, tryT) }, pic, h('span', {}, f.name)); const c = { f, k: 'c' + i, pic, cv: null, el, S: fresh(f.id), live: false, stale: 1, v: 0, sent: -1 }; el.card = c; cards.push(c); });
-$('#cards').append(...cards.map(c => c.el)); cards.forEach(c => { near.observe(c.el); io.observe(c.el); });
-chips();
-let tryTimer; $('#try').oninput = e => { clearTimeout(tryTimer); tryTimer = setTimeout(() => { tryT = e.target.value.trim(); $('#cards').classList.toggle('own', !!tryT); cards.forEach(c => { c.S.text = tryT ? fit(c.f.id, tryT) : c.f.d.text; c.stale = 1; c.v++; if (!onView.has(c) || !tryT) { c.cv?.remove(); c.cv = null; c.live = false; } }); }, 160); };
+// sections rise once, the first time they are reached
+const seen1 = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.remove('pre'); seen1.unobserve(e.target); } }), { rootMargin: '0px 0px -8% 0px' });
+const onView = new Set(), near = new IntersectionObserver(es => es.forEach(e => { if (!e.isIntersecting) return; near.unobserve(e.target); const own = e.target.card; (own ? [own] : cards.filter(c => c.sec === e.target)).forEach(c => poster(c.pic, c.f.id)); }), { rootMargin: '900px' });
+const rest = c => { onView.delete(c); free(c); };
+const io = new IntersectionObserver(es => es.forEach(e => e.isIntersecting ? onView.add(e.target.card) : rest(e.target.card)), { rootMargin: '60px' });
+const two = n => String(n).padStart(2, '0'), arrow = d => h('button', { className: 'go', 'aria-label': d < 0 ? 'Scroll back' : 'Scroll on' }, ico(d < 0 ? 'M19 12H5m6-6-6 6 6 6' : 'M5 12h14m-6-6 6 6-6 6'));
+function card(f, i, num) { const pic = h('i'), el = h('button', { className: 'card', 'aria-label': 'Open ' + f.name, 'data-id': f.id, onclick: () => morph(pic, () => openFx(f.id, tryT)) }, pic, h('span', {}, h('b', {}, num), f.name, h('u', { 'aria-hidden': 'true' }, '↗'))), c = { f, k: 'c' + i, pic, cv: null, el, S: fresh(f.id), live: false, stale: 1, v: 0, sent: -1 }; el.card = c; return c; }
+// one row per section: slides sideways, or opens into a grid with the plus
+CATS.forEach(name => {
+  const list = FX.filter(f => f.cat === name); if (!list.length) return; const back = arrow(-1), on = arrow(1), more = h('button', { className: 'more', 'aria-expanded': 'false', 'aria-label': 'Show all of ' + name }, ico('M12 5v14M5 12h14')), strip = h('div', { className: 'strip', role: 'group', 'aria-label': name }), sec = h('section', { className: 'sec', 'data-c': name }, h('div', { className: 'meta' }, h('h2', {}, name, h('sup', {}, String(list.length))), h('p', {}, ABOUT[name] || ''), h('div', { className: 'ctl' }, back, on, more)), strip);
+  const own = list.map((f, i) => { const c = card(f, cards.length + i, two(i + 1)); c.sec = sec; return c; }); cards.push(...own); strip.append(...own.map(c => c.el)); [back, on].forEach((b, i) => b.onclick = () => strip.scrollBy({ left: (i ? 1 : -1) * strip.clientWidth * .82, behavior: still ? 'auto' : 'smooth' }));
+  more.onclick = () => soft(() => { const o = sec.classList.toggle('open'); more.setAttribute('aria-expanded', String(o)); more.setAttribute('aria-label', (o ? 'Close ' : 'Show all of ') + name); strip.scrollLeft = 0; }); slideable(strip); $('#work').append(sec); near.observe(sec); if (!still) { sec.classList.add('pre'); seen1.observe(sec); }
+});
+cards.forEach(c => { near.observe(c.el); io.observe(c.el); });
+// a mouse can throw the row; touch and trackpads already scroll it on their own
+function slideable(el) {
+  let id = 0; el.addEventListener('pointerdown', e => { if (e.pointerType !== 'mouse' || e.button || el.scrollWidth <= el.clientWidth + 4) return; cancelAnimationFrame(id); let x = e.clientX, v = 0, t = performance.now(), far = 0; const x0 = x;
+    const move = m => { const n = performance.now(), d = m.clientX - x; far = Math.max(far, Math.abs(m.clientX - x0)); if (far > 5 && !el.classList.contains('drag')) el.classList.add('drag'); el.scrollLeft -= d; v = v * .6 + d / Math.max(1, n - t) * .4; x = m.clientX; t = n; }, up = () => { removeEventListener('pointermove', move); removeEventListener('pointerup', up); removeEventListener('pointercancel', up); if (performance.now() - t > 90) v = 0; let l = performance.now(); const glide = n => { const q = Math.min(40, n - l); l = n; el.scrollLeft -= v * q; v *= Math.pow(.9955, q); if (Math.abs(v) > .02) id = requestAnimationFrame(glide); }; if (!still) id = requestAnimationFrame(glide); setTimeout(() => el.classList.remove('drag'), 0); };
+    addEventListener('pointermove', move); addEventListener('pointerup', up); addEventListener('pointercancel', up); });
+  el.addEventListener('dragstart', e => e.preventDefault()); el.addEventListener('wheel', () => cancelAnimationFrame(id), { passive: true });
+}
+// changes of view cross-fade, and a picture grows from its place in the gallery into the editor
+const soft = fn => { if (!document.startViewTransition || still || document.hidden) return fn(); const t = document.startViewTransition(fn); t.ready.catch(() => { }); t.finished.catch(() => { }); };
+function morph(from, fn, to = () => wrap) { if (!document.startViewTransition || still || document.hidden || !from) return fn(); from.style.viewTransitionName = 'piece'; let b; const t = document.startViewTransition(() => { from.style.viewTransitionName = ''; fn(); b = to(); if (b) b.style.viewTransitionName = 'piece'; }), end = () => { if (b) b.style.viewTransitionName = ''; from.style.viewTransitionName = ''; }; t.ready.catch(() => { }); t.finished.then(end, end); }
+// the list: names only, with one large picture that follows the pointer or the keyboard
+let look = null; function peek(f) { if (!look || look.f === f) return; look.f = f; look.S = fresh(f.id, tryT ? { text: fit(f.id, tryT) } : {}); look.v++; look.stale = 1; look.bad = 0; look.live = false; look.el.querySelector('span').lastChild.previousSibling.textContent = f.name; look.pic.dataset.p = ''; poster(look.pic, f.id); free(look); picked = 0; }
+function listing() { if (!look) { look = card(FX[0], 'look', ''); look.k = 'look'; look.el.tabIndex = -1; look.el.setAttribute('aria-hidden', 'true'); ASK.set('look', look); $('#look').append(look.el); poster(look.pic, FX[0].id); $('#rows').append(...FX.map((f, i) => { const b = h('button', { 'data-c': f.cat, onclick: () => morph(look.pic, () => openFx(f.id, tryT)) }, h('span', {}, String(i + 1).padStart(3, '0')), h('strong', {}, f.name), h('span', {}, f.cat), h('span', {}, f.vf ? 'Variable' : f.d.font || 'Helvetica'), h('em', {}, (f.d.dur || 6) + ' s')); b.onpointerenter = b.onfocus = () => peek(f); return b; })); } onView.add(look); picked = 0; }
+function arrange() { // rows, grid or list; all or one section
+  const list = view === 'list'; $('#work').hidden = list; $('#index').hidden = !list; $('#work').className = view === 'grid' || cat !== 'All' ? 'grid' : 'rows'; document.querySelectorAll('#work .sec').forEach(s => s.hidden = cat !== 'All' && s.dataset.c !== cat); $('#work').classList.toggle('own', !!tryT); if (list) { listing(); document.querySelectorAll('#rows button').forEach(b => b.hidden = cat !== 'All' && b.dataset.c !== cat); const f = FX.find(f => cat === 'All' || f.cat === cat); if (cat !== 'All') peek(f); } else if (look) rest(look);
+  $('#chips').replaceChildren(...['All', ...CATS].map(c => h('button', { 'aria-pressed': String(c === cat), onclick: () => { if (c === cat) return; const y = $('#work').offsetTop - 52; cat = c; soft(() => { arrange(); if ($('#gal').scrollTop > y) $('#gal').scrollTop = y; }); } }, c)));
+  $('#views').replaceChildren(...[['rows', 'Rows'], ['grid', 'Grid'], ['list', 'List']].map(([k, t]) => h('button', { className: 'txt', 'aria-pressed': String(k === view), style: k === view ? '' : 'color:var(--dim)', onclick: () => { if (k === view) return; view = k; keep({ view }); const y = $('#work').offsetTop - 52, y2 = $('.bar').offsetTop; soft(() => { if (view === 'rows') cat = 'All'; arrange(); if ($('#gal').scrollTop > y2) $('#gal').scrollTop = Math.min($('#gal').scrollTop, y2); }); } }, t)));
+}
+$('#count').textContent = FX.length; $('#lede').append(`${FX.length} typographic systems and moving letters. `, h('span', {}, 'Bring your own words, bend the rules, take it away as film.'));
+if (['grid', 'list'].includes(kept.view)) view = kept.view;
+const fitMark = () => { const m = $('#mark'), w = m.firstChild.getBoundingClientRect().width; if (w > 10) m.style.fontSize = (parseFloat(getComputedStyle(m).fontSize) / innerWidth * 100 * (innerWidth - 2 * parseFloat(getComputedStyle(m.parentNode).paddingLeft)) / w * 1.004).toFixed(3) + 'vw'; }; document.fonts.ready.then(() => idle(fitMark)); // the name fills the width in any typeface
+$('#home').onclick = e => { e.preventDefault(); $('#gal').scrollTo({ top: 0, behavior: still ? 'auto' : 'smooth' }); }; const glideTo = q => $('#gal').scrollTo({ top: $(q).offsetTop - 52, behavior: still ? 'auto' : 'smooth' });
+$('#toWork').onclick = () => glideTo(view === 'list' ? '#index' : '#work'); $('#toInfo').onclick = () => glideTo('#info');
+const shade1 = d => { document.documentElement.dataset.look = d ? 'dark' : ''; document.querySelector('meta[name=theme-color]').content = d ? '#0c0c0c' : '#ffffff'; }; shade1(kept.dark); $('#look2').onclick = () => { keep({ dark: !kept.dark }); soft(() => shade1(kept.dark)); };
+let tryTimer; $('#try').oninput = e => { clearTimeout(tryTimer); tryTimer = setTimeout(() => { tryT = e.target.value.trim(); $('#work').classList.toggle('own', !!tryT); if (look) { const f = look.f; look.f = null; peek(f); } cards.forEach(c => { c.S.text = tryT ? fit(c.f.id, tryT) : c.f.d.text; c.stale = 1; c.v++; if (!onView.has(c) || !tryT) free(c); }); }, 160); };
 async function mine() {
   const db = await DB, all = []; if (db) await new Promise(done => { try { const q = db.transaction('d').objectStore('d').openCursor(); q.onsuccess = () => { const c = q.result; if (!c) return done(); const d = c.value; if (!/^draft/.test(d.id)) all.push({ id: d.id, ts: d.ts, thumb: d.thumb, S: { name: d.S.name } }); c.continue(); }; q.onerror = done; } catch { done(); } }); // one at a time, so large designs never hold up the page
   all.sort((a, b) => b.ts - a.ts); $('#mine').hidden = !all.length;
@@ -61,9 +94,12 @@ $('#lucky').onclick = surprise;
 $('#openFile').onclick = () => $('#pfile').click();
 $('#pfile').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; try { start(await unpack(JSON.parse(await f.text())), null); } catch { toast('That file is not a project from this studio.'); } };
 
-function start(state, id) { S = state; docId = id; sel = null; hist = []; hi = -1; tab = 'Effect'; U = 0; hold(); $('#gal').hidden = true; $('#ed').hidden = false; needFont(S.font, S.weight, S.text); S.els.forEach(e => e.type === 'text' && needFont(e.font, e.weight)); layout(); panel(); commit(); if (location.hash.slice(1) !== S.fx) location.hash = S.fx; }
-function toGallery() { draft(); clearTimeout(saveT); S = null; stageJob = 0; $('#ed').hidden = true; $('#gal').hidden = false; mine(); if (location.hash) location.hash = ''; }
-$('#back').onclick = toGallery;
+let scrollAt = 0;
+function start(state, id) { S = state; docId = id; sel = null; hist = []; hi = -1; tab = 'Effect'; U = 0; hold(); if (!$('#gal').hidden) { onTop.clear(); onView.forEach(c => onTop.add(c)); scrollAt = $('#gal').scrollTop; } $('#gal').hidden = true; $('#ed').hidden = false; needFont(S.font, S.weight, S.text); extraFonts(S.fx).forEach(f => needFont(...f)); S.els.forEach(e => e.type === 'text' && needFont(e.font, e.weight)); layout(); panel(); commit(); if (location.hash.slice(1) !== S.fx) location.hash = S.fx; }
+function toGallery() { draft(); clearTimeout(saveT); S = null; stageJob = 0; $('#ed').hidden = true; $('#gal').hidden = false; $('#gal').scrollTop = scrollAt; mine(); if (location.hash) location.hash = ''; }
+$('#back').onclick = () => { const c = cards.find(c => c.f.id === S?.fx), near1 = c && onTop.has(c); if (S && !still && near1) { wrap.style.viewTransitionName = 'piece'; morphBack(c); } else soft(toGallery); };
+const onTop = new Set(); // cards that were on screen when the editor opened
+function morphBack(c) { if (!document.startViewTransition || document.hidden) { wrap.style.viewTransitionName = ''; return toGallery(); } const t = document.startViewTransition(() => { wrap.style.viewTransitionName = ''; toGallery(); c.pic.style.viewTransitionName = 'piece'; }), end = () => { c.pic.style.viewTransitionName = ''; wrap.style.viewTransitionName = ''; }; t.ready.catch(() => { }); t.finished.then(end, end); }
 async function route() { const id = location.hash.slice(1); if (!byId[id]) { if (S) toGallery(); return; } if (S?.fx === id) return; if (!S) { const d = await idb('readonly', s => s.get('draft')); if (d?.split) d.A = (await idb('readonly', s => s.get('draft-files')))?.A; if (d?.S?.fx === id) try { return start(await unpack(d), d.docId); } catch { } } openFx(id); }
 addEventListener('hashchange', route);
 
@@ -178,15 +214,15 @@ async function addImg(name, url, id = Math.random().toString(36).slice(2)) {
     const vb = (s.getAttribute('viewBox') || '').split(/[\s,]+/).map(Number); let w = vb[2] || parseFloat(s.getAttribute('width')) || 300, hh = vb[3] || parseFloat(s.getAttribute('height')) || 300; if (!vb[2]) s.setAttribute('viewBox', `0 0 ${w} ${hh}`); const k = 2000 / Math.max(w, hh); s.setAttribute('width', w * k); s.setAttribute('height', hh * k);
     const b = new TextEncoder().encode(new XMLSerializer().serializeToString(s)); let q = ''; for (let i = 0; i < b.length; i += 8192) q += String.fromCharCode(...b.subarray(i, i + 8192)); url = 'data:image/svg+xml;base64,' + btoa(q);
   }
-  let img = new Image(); img.src = url; await img.decode(); { const w = img.naturalWidth, hh = img.naturalHeight, m = Math.max(w, hh), top = LITE ? 2048 : 4096; if (m > top && !/^data:image\/svg/.test(url)) { const c = await scaled(img, top); url = await asUrl(await toBlob(c, /^data:image\/jpe?g/.test(url) ? 'image/jpeg' : 'image/webp', .94)); c.width = c.height = 0; img = new Image(); img.src = url; await img.decode(); } } assets.set(id, { kind: 'img', name: String(name).slice(0, 80), url, img }); assetV++; await lend(draw, id, 2048); dirty = true; return id;
+  let img = new Image(); img.src = url; await img.decode(); { const w = img.naturalWidth, hh = img.naturalHeight, m = Math.max(w, hh), top = LITE ? 2048 : 4096; if (m > top && !/^data:image\/svg/.test(url)) { const c = await scaled(img, top); url = await asUrl(await toBlob(c, /^data:image\/jpe?g/.test(url) ? 'image/jpeg' : 'image/webp', .94)); c.width = c.height = 0; img = new Image(); img.src = url; await img.decode(); } } assets.set(id, { kind: 'img', name: String(name).slice(0, 80), url, img }); assetV++; await lend(draw?.w, id, 2048); dirty = true; return id;
 }
-async function addFont(name, url, id = Math.random().toString(36).slice(2)) { const n = String(name).replace(/\.\w+$/, '').replace(/["\\]/g, '').slice(0, 60); if (FONTS.some(f => f[0] === n)) return n; const data = Uint8Array.from(atob(url.split(',')[1]), c => c.charCodeAt(0)), f = new FontFace(n, data, { weight: '100 900' }); await f.load(); document.fonts.add(f); FONTS.unshift([n, 400, 400, 1]); assets.set(id, { kind: 'font', name: n, url, data }); FV[n] = (FV[n] || 0) + 1; await lend(draw, id); return n; }
+async function addFont(name, url, id = Math.random().toString(36).slice(2)) { const n = String(name).replace(/\.\w+$/, '').replace(/["\\]/g, '').slice(0, 60); if (FONTS.some(f => f[0] === n)) return n; const data = Uint8Array.from(atob(url.split(',')[1]), c => c.charCodeAt(0)), f = new FontFace(n, data, { weight: '100 900' }); await f.load(); document.fonts.add(f); FONTS.unshift([n, 400, 400, 1]); assets.set(id, { kind: 'font', name: n, url, data }); FV[n] = (FV[n] || 0) + 1; await lend(draw?.w, id); return n; }
 async function addFiles(l) { for (const f of l) try { if (f.size > 60e6) { toast(f.name + ' is over 60 MB. Use a smaller file.'); continue; } const url = await asUrl(f); if (/\.(ttf|otf|woff2?)$/i.test(f.name)) { S.font = await addFont(f.name, url); S.uf = 1; S.weight = 400; tab = 'Text'; commit(); panel(); toast(S.font + ' is ready to use.'); } else if (/^image\//.test(f.type) || /\.svg$/i.test(f.name)) add({ type: 'img', src: await addImg(f.name, url), s: .4 }); else toast(f.name + ' is not a picture or a font.'); } catch { toast(f.name + ' could not be read.'); } }
 let depth = 0; addEventListener('dragenter', e => { if (S && e.dataTransfer?.types.includes('Files')) { depth++; $('#drop').hidden = false; } }); addEventListener('dragleave', () => { if (--depth <= 0) { depth = 0; $('#drop').hidden = true; } }); addEventListener('dragover', e => e.preventDefault()); addEventListener('drop', e => { e.preventDefault(); depth = 0; $('#drop').hidden = true; if (S) addFiles([...e.dataTransfer.files]); });
 addEventListener('paste', e => { if (S && e.clipboardData.files.length) { e.preventDefault(); addFiles([...e.clipboardData.files]); } });
 
 /* ---------- stage ---------- */
-let cv = $('#cv'), vw = 1, vh = 1; const wrap = $('#wrap'), selB = $('#sel');
+let vw = 1, vh = 1; const wrap = $('#wrap'), selB = $('#sel');
 function layout() { if (!S) return; const st = $('#stage'), pad = innerWidth < 760 ? 12 : 36, k = Math.min((st.clientWidth - pad * 2) / S.w, (st.clientHeight - pad * 1.2) / S.h); vw = Math.max(20, S.w * k); vh = Math.max(20, S.h * k); wrap.style.width = vw + 'px'; wrap.style.height = vh + 'px'; dirty = true; select(); }
 new ResizeObserver(layout).observe($('#stage'));
 function select() { const e = S?.els.find(x => x.id === sel); selB.hidden = !e || tab !== 'Elements'; wrap.classList.toggle('clear', !!S?.clear); if (!e) return; const b = elBox(e, vw, vh); selB.style.cssText = `width:${b.w}px;height:${b.h}px;left:${b.x - b.w / 2}px;top:${b.y - b.h / 2}px;transform:rotate(${e.r}deg)`; }
@@ -213,74 +249,87 @@ addEventListener('keydown', e => {
 });
 
 /* ---------- drawing ---------- */
-// Pictures are drawn by a background thread (render-worker.js). The page only asks for them and shows them, one request at a time,
-// so typing, dragging and scrolling stay smooth however heavy an effect is. If the thread stalls it is replaced; if the browser has none, the page draws.
-let mode = 'wait', draw = null, busy = false, last = performance.now(), stageJob = 0, cardJob = 0, again = false, sentS = null, restAt = 0, late = 16, pace = 16, jobN = 0, restN = 0, faults = 0; const broken = new Map(), seen = { frames: 0, q: 1, ms: 0, restarts: 0 }, snaps = new Map();
-const post = (m, move) => mode === 'thread' ? draw.w.postMessage(m, move || []) : draw.local(m);
+// Pictures are drawn by a background thread (render-worker.js) straight onto the canvases of the page. The page only asks, one request at a time,
+// so typing, dragging and scrolling stay smooth however heavy an effect is. A stalled thread is replaced. Where the thread has no 3D, the page draws
+// the 3D pictures and the thread everything else; where there are no threads at all, the page draws.
+let mode = 'wait', draw = null, busy = false, last = performance.now(), stageJob = 0, cardJob = 0, again = false, restAt = 0, late = 16, pace = 16, jobN = 0, restJob = null, faults = 0, liveMax = LITE ? 3 : 6;
+const broken = new Map(), seen = { frames: 0, q: 1, ms: 0, restarts: 0, cards: 0 }, snaps = new Map(), sent = { w: null, l: null }, stages = {}, pool = { w: [], l: [] };
+// if the last visit in this tab ended without a goodbye, this one starts in a lighter mode: still pictures in the gallery and a smaller preview
+let gentle = false; try { gentle = !!sessionStorage.getItem('els-run'); sessionStorage.setItem('els-run', '1'); } catch { }
+const lane = S => draw.w && (draw.gl || !usesGL(S)) ? 'w' : 'l', post = (l, m, move) => l === 'w' ? draw.w.postMessage(m, move || []) : draw.local(m);
+function give(l, id, cls) { const c = h('canvas', { className: cls || '' }); if (l === 'w') { const o = c.transferControlToOffscreen(); draw.w.postMessage({ t: 'canvas', id, c: o }, [o]); } else draw.local({ t: 'canvas', id, c }); return c; } // a canvas the drawing thread can reach
 function thread(got) { // starts a drawing thread and resolves when it is ready
-  return new Promise((ok, no) => { let w; try { if (!window.OffscreenCanvas || !window.Worker || !OffscreenCanvas.prototype.transferToImageBitmap || !window.ImageBitmapRenderingContext) throw 0; w = new Worker('render-worker.js' + (LITE ? '?lite' : '')); } catch { return no(new Error('no thread')); }
-    const T = { w, got }, t = setTimeout(() => { w.terminate(); no(new Error('no thread')); }, 15000); w.onerror = e => { e.preventDefault?.(); console.error(e.message || 'The drawing thread stopped.'); clearTimeout(t); if (T.ready) T.fail?.(); else { w.terminate(); no(new Error('no thread')); } };
+  return new Promise((ok, no) => { let w; try { if (!window.OffscreenCanvas || !window.Worker || !HTMLCanvasElement.prototype.transferControlToOffscreen || !OffscreenCanvas.prototype.transferToImageBitmap) throw 0; w = new Worker('render-worker.js' + (LITE ? '?lite' : '')); } catch { return no(new Error('no thread')); }
+    const T = { w, got }, t = setTimeout(() => { w.terminate(); no(new Error('no thread')); }, 20000); w.onerror = e => { e.preventDefault?.(); console.error(e.message || 'The drawing thread stopped.'); clearTimeout(t); if (T.ready) T.fail?.(); else { w.terminate(); no(new Error('no thread')); } };
     w.onmessage = e => { if (e.data.t === 'ready') { clearTimeout(t); T.ready = e.data; ok(T); } else T.got(e.data); }; });
 }
 // hands an uploaded picture or font over to a drawing thread
-async function lend(T, id, top) { const a = assets.get(id); if (!T?.w || !a) return; if (a.kind === 'font') { const data = a.data || Uint8Array.from(atob(a.url.split(',')[1]), c => c.charCodeAt(0)); T.w.postMessage({ t: 'font', name: a.name, data }); return; } const svg = /^data:image\/svg/.test(a.url), c = await scaled(a.img, svg ? top : Math.min(top, 4096)), img = await createImageBitmap(c); c.width = c.height = 0; T.w.postMessage({ t: 'asset', id, a: { kind: 'img', name: a.name, url: T.full ? a.url : '', img } }, [img]); }
+async function lend(w, id, top, full) { const a = assets.get(id); if (!w || !a) return; if (a.kind === 'font') { const data = a.data || Uint8Array.from(atob(a.url.split(',')[1]), c => c.charCodeAt(0)); w.postMessage({ t: 'font', name: a.name, data }); return; } const c = await scaled(a.img, /^data:image\/svg/.test(a.url) ? top : Math.min(top, 4096)), img = await createImageBitmap(c); c.width = c.height = 0; w.postMessage({ t: 'asset', id, a: { kind: 'img', name: a.name, url: full ? a.url : '', img } }, [img]); }
 async function boot() {
-  try { const T = await thread(got); if (!T.ready.gl && bootGL()) { T.w.terminate(); throw new Error('no thread'); } T.fail = restart; draw = T; mode = 'thread'; for (const id of assets.keys()) await lend(T, id, 2048); if (!T.ready.gl) no3d(); }
-  catch { draw = { local: makeRenderer(got) }; mode = 'page'; if (!bootGL()) no3d(); }
-  stageJob = cardJob = 0; sentS = null; dirty = true; cards.forEach(c => { c.sent = -1; });
+  let T = null; try { T = await thread(got); } catch { }
+  draw = {}; if (T) { draw.w = T.w; draw.gl = T.ready.gl; T.fail = restart; for (const id of assets.keys()) await lend(T.w, id, 2048); } if (!T || !T.ready.gl) { draw.local = makeRenderer(got); if (!bootGL()) { draw.gl = !!T; no3d(); } }
+  if (gentle) { post(T ? 'w' : 'l', { t: 'gentle' }); liveMax = 0; } mode = !T ? 'page' : draw.local && !draw.gl ? 'both' : 'thread'; stageJob = cardJob = 0; sent.w = sent.l = null; dirty = true; cards.forEach(c => { c.sent = -1; });
 }
 const no3d = () => toast('This browser has 3D graphics switched off, so the distortion and 3D effects show plain type.');
 function restart() { // a stuck or crashed thread is replaced; an effect that does it twice is left alone until its settings change
-  if (mode !== 'thread') return; draw.w.terminate(); draw = null; mode = 'wait'; seen.restarts++; snaps.forEach(f => f(null)); snaps.clear(); if (S) { const n = (broken.get(S.fx) || 0) + 1; broken.set(S.fx, n); if (n >= 2) { broken.set(S.fx, 9); toast('These settings are too heavy for this device. Press Reset or undo the last change.'); } } if (++faults > 6) return toast('Drawing stopped working. Reload the page to carry on; your design is saved.'); boot();
-}
-function show(c, p) { // puts a finished picture on a canvas
-  if (window.ImageBitmap && p instanceof ImageBitmap) (c.pen = c.pen || c.getContext('bitmaprenderer')).transferFromImageBitmap(p);
-  else { if (c.width !== p.width || c.height !== p.height) { c.width = p.width; c.height = p.height; } const x = c.getContext('2d'); x.globalCompositeOperation = 'copy'; x.drawImage(p, 0, 0); }
+  if (!draw?.w) return; draw.w.terminate(); draw = null; mode = 'wait'; seen.restarts++; snaps.forEach(f => f(null)); snaps.clear(); cards.forEach(rest); pool.w = []; pool.l = []; for (const k in stages) { stages[k].remove(); delete stages[k]; } liveMax = Math.max(2, liveMax - 2);
+  if (S) { const n = (broken.get(S.fx) || 0) + 1; broken.set(S.fx, n); if (n >= 2) { broken.set(S.fx, 9); toast('These settings are too heavy for this device. Press Reset or undo the last change.'); } } if (++faults > 6) return toast('Drawing stopped working. Reload the page to carry on; your design is saved.'); boot();
 }
 function fault(id) { const n = (broken.get(id) || 0) + 1; broken.set(id, n); if (n === 3 && S?.fx === id) toast('This effect ran into a problem with these settings. Press Reset or undo the last change.'); }
 function got(m) {
   if (m.t === 'stage') {
-    if (m.n === stageJob?.n) stageJob = 0; else if (!m.rest) { m.pic?.close?.(); return; } if (!S || (m.rest && m.n !== restN)) { m.pic?.close?.(); return; } if (m.err) fault(S.fx);
-    if (m.pic) { if (cv.pen && !(m.pic instanceof ImageBitmap)) { const c = cv.cloneNode(); cv.replaceWith(c); cv = c; } show(cv, m.pic); $('#ph').hidden = true; if (!m.rest) { seen.frames++; seen.q = m.q; seen.ms = m.ms; } } else if (!m.err) dirty = true;
+    const job = m.rest ? restJob : stageJob; if (!job || m.n !== job.n) return; if (m.rest) restJob = null; else stageJob = 0; if (!S) return; if (m.err) fault(S.fx);
+    if (m.ok) { for (const k in stages) stages[k].classList.toggle('on', k === job.l); $('#ph').hidden = true; if (!m.rest) { seen.frames++; seen.q = m.q; seen.ms = m.ms; } } else if (!m.err) dirty = true;
     if (!m.rest) restAt = performance.now() + 170; if (again && !busy) { again = false; if (playing || dirty) askStage(); }
   } else if (m.t === 'cards') {
-    cardJob = 0; for (const o of m.out) { const c = ASK.get(o.k); if (!c) { o.pic?.close?.(); continue; } if (o.lost) { c.sent = -1; continue; } if (o.err) { c.bad = (c.bad || 0) + 1; continue; } if (!o.pic) continue; if (o.v !== c.v || (c.f && !onView.has(c))) { o.pic.close?.(); continue; }
-      if (!c.cv) { c.cv = mk(1, 1); c.pic.append(c.cv); } show(c.cv, o.pic); if (c.f) { if (!c.live) { c.live = true; c.t0 = gt; } c.stale = 0; } else strip?.wait.delete(c); }
-  } else if (m.t === 'snap') { snaps.get(m.n)?.(m.pic); snaps.delete(m.n); } else if (m.t === 'font') { dirty = true; sentS = null; cards.forEach(c => c.stale = 1); }
-  else if (m.t === 'reset') { stageJob = cardJob = 0; dirty = true; cards.forEach(c => c.stale = 1); toast('Graphics were restarted. Everything is still here.'); }
+    cardJob = 0; seen.cards += m.out.length; for (const o of m.out) { const c = ASK.get(o.k); if (!c || (o.to && c.slot?.id !== o.to)) { o.pic?.close?.(); continue; } if (o.lost) { c.sent = -1; continue; } if (o.err) { c.bad = (c.bad || 0) + 1; if (c.bad > 2) rest(c); continue; } if (!o.ok) continue; if (o.v !== c.v) { o.pic?.close?.(); continue; }
+      if (o.to) { if (!c.live) { c.live = true; c.t0 = gt; c.slot.el.classList.add('on'); } c.stale = 0; } else { const cv = c.cv || (c.cv = mk(o.pic.width, o.pic.height)); cv.getContext('2d').drawImage(o.pic, 0, 0); o.pic.close?.(); if (!cv.parentNode) c.pic.append(cv); strip?.wait.delete(c); } }
+  } else if (m.t === 'snap') { snaps.get(m.n)?.(m.pic); snaps.delete(m.n); } else if (m.t === 'font') { dirty = true; sent.w = null; cards.forEach(c => c.stale = 1); }
+  else if (m.t === 'reset') { stageJob = cardJob = 0; dirty = true; cards.forEach(c => c.stale = 1); liveMax = Math.max(2, liveMax - 2); if (S) toast('Graphics were restarted. Everything is still here.'); }
 }
-const snap = (S, u, w, h) => mode === 'wait' ? Promise.resolve(null) : new Promise(ok => { const n = ++jobN; snaps.set(n, ok); post({ t: 'snap', n, S: structuredClone(S), u, w, h }); });
-const stageSize = () => { const d = Math.min(devicePixelRatio || 1, 2), k = Math.min(1, (LITE ? 1000 : 1600) / (Math.max(vw, vh) * d)) * d; return [vw * k, vh * k]; };
+const snap = (S, u, w, h) => mode === 'wait' ? Promise.resolve(null) : new Promise(ok => { const n = ++jobN; snaps.set(n, ok); post(lane(S), { t: 'snap', n, S: structuredClone(S), u, w, h }); setTimeout(() => { if (snaps.delete(n)) ok(null); }, 9000); });
+const stageSize = () => { const d = Math.min(devicePixelRatio || 1, 2), k = Math.min(1, (gentle ? 800 : LITE ? 1000 : 1440) / (Math.max(vw, vh) * d)) * d; return [vw * k, vh * k]; };
+function onStage(l) { if (!stages[l]) { stages[l] = give(l, 'stage', 'cv'); wrap.insertBefore(stages[l], selB); } return l; }
 function askStage() {
-  if (stageJob) { again = true; return; } if (broken.get(S.fx) > 2) return; const [w, h] = stageSize(), m = { t: 'stage', n: ++jobN, u: U, w, h, live: performance.now() - typed < 260, late: late > pace * 1.6 };
-  if (dirty || sentS !== S) { m.S = mode === 'page' ? structuredClone(S) : S; sentS = S; } dirty = false; restAt = 0; stageJob = { n: m.n, t: performance.now() }; post(m);
+  if (stageJob) { again = true; return; } if (broken.get(S.fx) > 2) return; const l = onStage(lane(S)), [w, hh] = stageSize(), m = { t: 'stage', n: ++jobN, u: U, w, h: hh, live: performance.now() - typed < 260, late: late > pace * 1.6 };
+  if (dirty || sent[l] !== S) { m.S = l === 'l' ? structuredClone(S) : S; sent[l] = S; } dirty = false; restAt = 0; restJob = null; stageJob = { n: m.n, l, t: performance.now() }; post(l, m);
 }
-function askRest() { restAt = 0; if (broken.get(S.fx) > 2) return; const [w, h] = stageSize(); post({ t: 'stage', n: restN = ++jobN, rest: true, u: U, w, h }); }
+function askRest() { restAt = 0; if (broken.get(S.fx) > 2) return; const l = onStage(lane(S)), [w, hh] = stageSize(); restJob = { n: ++jobN, l }; post(l, { t: 'stage', n: jobN, rest: true, u: U, w, h: hh }); }
 // the picture from the gallery stands in until the first frame is ready
-function hold() { const ph = $('#ph'), f = byId[S.fx], own = S.text !== f.d.text || S.els.length || S.clear || S.bg !== (f.d.bg || BASE.bg) || Object.keys(S.params).length; wrap.style.backgroundColor = S.clear ? '' : S.bg; ph.hidden = !!own; if (!own) { poster(ph, S.fx); U = momentOf(S.fx); } const c = cv.cloneNode(); c.width = c.height = 1; cv.replaceWith(c); cv = c; sentS = null; restAt = 0; again = false; stageJob = restN = 0; }
+function hold() { const ph = $('#ph'), f = byId[S.fx], own = S.text !== f.d.text || S.els.length || S.clear || S.bg !== (f.d.bg || BASE.bg) || Object.keys(S.params).length; wrap.style.backgroundColor = S.clear ? '' : S.bg; ph.hidden = !!own; if (!own) { poster(ph, S.fx); U = momentOf(S.fx); } for (const k in stages) stages[k].classList.remove('on'); sent.w = sent.l = null; restAt = 0; again = false; stageJob = 0; restJob = null; }
 
 /* ---------- loop ---------- */
-let gt = 0, turn = 0, clock = 0, scrolled = 0, cardMs = 9; const ASK = new Map(cards.map(c => [c.k, c]));
-$('#gal').addEventListener('scroll', () => { scrolled = performance.now(); }, { passive: true });
+let gt = 0, turn = 0, clock = 0, scrolled = 0, cardMs = 9, picked = 0, over = null; const ASK = new Map(cards.map(c => [c.k, c]));
+$('#gal').addEventListener('scroll', () => { scrolled = performance.now(); }, { passive: true, capture: true });
+$('#gal').addEventListener('pointerover', e => { over = e.target.closest?.('.card')?.card || null; }, { passive: true });
+// which cards move: the one under the pointer, then the ones nearest to the middle of the window. The rest show their still picture.
+function pick(now) {
+  picked = now; const max = still ? 0 : liveMax, own = !!tryT, mx = innerWidth / 2, my = innerHeight / 2, all = [...onView].filter(c => !c.el.hidden && !(c.bad > 2) && !(broken.get(c.f.id) > 2)).map(c => { const r = c.pic.getBoundingClientRect(), dx = r.left + r.width / 2 - mx, dy = r.top + r.height / 2 - my; return [c, c === over || c === look ? -1 : r.width ? Math.hypot(dx * .7, dy) * (c.live ? .85 : 1) : 1e9]; }).sort((a, b) => a[1] - b[1]);
+  const room = own ? Math.max(max, 24) : gentle ? (over ? 1 : 0) + (look && onView.has(look) ? 1 : 0) : max, on = new Set(all.slice(0, room).map(a => a[0])); onView.forEach(c => { if (!on.has(c) && c.slot) free(c); }); for (const c of on) if (!c.slot) { const l = lane(c.S); let s = pool[l].find(s => !s.c); if (!s) { if (pool[l].length > 26) continue; s = { id: l + pool[l].length, l }; s.el = give(l, s.id); pool[l].push(s); } s.c = c; c.slot = s; c.live = false; c.stale = 1; s.el.classList.remove('on'); c.pic.append(s.el); }
+}
+function free(c) { if (c.slot) { c.slot.el.remove(); c.slot.el.classList.remove('on'); c.slot.c = null; c.slot = null; } c.live = false; c.stale = 1; }
 function frame(now) {
   requestAnimationFrame(frame); const gap = now - last, dt = Math.min(.1, gap / 1000); last = now; if (gap < 250) { late = late * .9 + gap * .1; if (gap > 5) pace = Math.min(pace * 1.003, Math.max(gap, 6)); } if (busy || document.hidden || mode === 'wait') return;
   if (S) {
     if (playing) U = (U + dt / S.dur) % 1;
     if (playing || dirty) askStage(); else if (restAt && now > restAt) askRest();
-    if (tab === 'Effect' && strip?.wait.size && !cardJob && (!playing || late < pace * 1.4)) { const m = strip.wait.values().next().value; if (m.bad > 2) strip.wait.delete(m); else { ASK.set(m.k, m); cardJob = { t: now }; post({ t: 'cards', w: 156, h: 195, q: 200, ms: 8, list: [{ k: m.k, v: m.v, S: m.S, u: momentOf(m.id) }] }); } }
+    if (tab === 'Effect' && strip?.wait.size && !cardJob && (!playing || late < pace * 1.4)) { const m = strip.wait.values().next().value; if (m.bad > 2) strip.wait.delete(m); else { ASK.set(m.k, m); cardJob = { t: now }; post(lane(m.S), { t: 'cards', w: 156, h: 195, q: 200, ms: 8, list: [{ k: m.k, v: m.v, S: m.S, u: momentOf(m.id) }] }); } }
     const s = $('#scrub'); if (s.at !== U) { s.at = U; if (document.activeElement !== s || playing) s.value = U; pct(s); $('#tt').textContent = `${(U * S.dur).toFixed(2)} / ${S.dur} s`; }
   } else {
-    if (!still) gt += dt; clock += dt; if (cardJob || clock < 1 / 40 || !onView.size) return; const moving = now - scrolled < 140, own = !!tryT; // while scrolling, only cards that already move keep moving
-    const vis = [...onView].filter(c => !c.el.hidden && !(c.bad > 2) && !(broken.get(c.f.id) > 2) && (c.live ? !still || c.stale : (!moving || own) && (!still || own))); if (!vis.length) return; clock = 0;
-    cardMs = clamp(cardMs + (late > pace * 1.4 ? -1 : .1), 3, LITE ? 6 : 11); const list = vis.filter(c => c.stale).slice(0, 4), live = vis.filter(c => !c.stale); for (let i = 0; i < Math.min(live.length, 9); i++) list.push(live[(turn + i) % live.length]); turn += Math.min(live.length, 9);
-    const w = Math.min(LITE ? 300 : 420, Math.round((vis[0].pic.clientWidth || 240) * Math.min(devicePixelRatio || 1, 1.5))); cardJob = { t: now };
-    post({ t: 'cards', w, h: w * 1.25, ms: moving ? cardMs / 2 : cardMs, list: list.map(c => { const o = { k: c.k, v: c.v, u: fract(momentOf(c.f.id) + (c.live ? (gt - c.t0) / c.S.dur : 0)) }; if (c.sent !== c.v || mode === 'page') { o.S = c.S; c.sent = c.v; } return o; }) });
+    if (!still) gt += dt; clock += dt; if (cardJob || clock < 1 / 40 || !onView.size) return; const moving = now - scrolled < 140; if (!moving && now - picked > 220) pick(now); // while scrolling, only cards that already move keep moving
+    const vis = [...onView].filter(c => c.slot && !(c.bad > 2) && (c.live ? !still || c.stale : !moving)); if (!vis.length) return; clock = 0; cardMs = clamp(cardMs + (late > pace * 1.4 ? -1 : .1), 3, LITE ? 6 : 11);
+    const l = vis.some(c => c.slot.l === 'l') && (turn & 1 || !vis.some(c => c.slot.l === 'w')) ? 'l' : 'w', mine = vis.filter(c => c.slot.l === l), list = mine.filter(c => c.stale).slice(0, 2), live = mine.filter(c => !c.stale); for (let i = 0; i < Math.min(live.length, 9); i++) list.push(live[(turn + i) % live.length]); turn += Math.max(1, Math.min(live.length, 9));
+    if (!list.length) return; const w = Math.min(LITE ? 300 : list.includes(look) ? 560 : 400, Math.round((list[0].pic.clientWidth || 240) * Math.min(devicePixelRatio || 1, 1.5))); cardJob = { t: now };
+    post(l, { t: 'cards', w, h: w * 1.25, ms: l === 'l' ? 5 : moving ? cardMs / 2 : cardMs, list: list.map(c => { const o = { k: c.k, v: c.v, to: c.slot.id, u: fract(momentOf(c.f.id) + (c.live ? (gt - c.t0) / c.S.dur : 0)) }; if (c.sent !== c.v || l === 'l') { o.S = c.S; c.sent = c.v; } return o; }) });
   }
 }
+// more cards move when there is time to spare, fewer when there is not
+setInterval(() => { if (S || still || gentle || document.hidden || mode === 'wait' || !onView.size) return; const n = seen.cards - (seen.last || 0), on = [...onView].filter(c => c.live).length; seen.last = seen.cards; if (on && late < pace * 1.25 && n / 2 / on > 20) liveMax = Math.min(LITE ? 5 : 14, liveMax + 1); else if (on && (late > pace * 1.7 || n / 2 / on < 9)) liveMax = Math.max(2, liveMax - 1); }, 2000);
 // a request that is not answered means the thread is stuck
-let woke = performance.now(); setInterval(() => { const n = performance.now(); if (document.hidden || busy) { woke = n; return; } for (const j of [stageJob, cardJob]) if (j && n - Math.max(j.t, woke) > 12000) { restart(); break; } }, 1000);
-document.addEventListener('visibilitychange', () => { if (document.hidden) { draft(); if (!busy && mode !== 'wait') { post({ t: 'release' }); stageJob = 0; } } else { woke = last = performance.now(); dirty = true; } });
-addEventListener('pagehide', draft);
+let woke = performance.now(); setInterval(() => { const n = performance.now(); if (document.hidden || busy || mode === 'wait') { woke = n; return; } for (const j of [stageJob, cardJob]) if (j && n - Math.max(j.t, woke) > 15000) { restart(); break; } }, 1000);
+const tidy = () => { if (!busy && mode !== 'wait') { stageJob = cardJob = 0; if (draw.w) post('w', { t: 'release' }); if (draw.local) post('l', { t: 'release' }); } };
+document.addEventListener('visibilitychange', () => { if (document.hidden) { draft(); tidy(); } else { woke = last = performance.now(); dirty = true; } });
+addEventListener('pagehide', () => { draft(); try { sessionStorage.removeItem('els-run'); } catch { } }); addEventListener('pageshow', () => { try { sessionStorage.setItem('els-run', '1'); } catch { } });
 addEventListener('unhandledrejection', e => { console.error(e.reason); e.preventDefault(); });
 
 /* ---------- export dialog ---------- */
@@ -298,33 +347,27 @@ function dialog(state = 'idle', msg) {
   $('#xp').replaceChildren(left, pv);
 }
 const aeNote = () => { const f = byId[S.fx]; return f.sys ? `A script that builds ${scene(S).L.filter(l => !l.ghost).length + 2} live layers in After Effects: editable text, shapes, eased keyframes, masks and colour controls. Run it with File > Scripts > Run Script File.` : f.draw && !NOREC[f.id] ? 'A script that builds every letter and shape as a live After Effects layer with keyframes and colour controls. Run it with File > Scripts > Run Script File.' : 'After Effects has no direct match for this effect. You get the finished clip plus the words as live text' + (RIG[f.id] ? ', with the closest built-in effects already set up.' : '.'); };
-function about() {
-  const go = h('button', { className: 'main', onclick: async () => { go.disabled = true; go.textContent = 'Packing'; try { const L = await Promise.all(SRC.map(async ([to, from]) => { const r = await fetch(from || to); if (!r.ok) throw new Error(to); return ['type-motion-studio/' + to, new Uint8Array(await r.arrayBuffer())]; })); result = zip(L); go.textContent = `Save ZIP, ${mb(result.size)}`; go.disabled = false; go.onclick = null; const c = go.cloneNode(true); go.replaceWith(c); c.onclick = async () => { try { await saveFile(result, 'type-motion-studio.zip'); toast('Saved.'); } catch (e) { if (e.code !== 'declined') toast('Saving is not available in this view.'); } }; } catch { go.textContent = 'Download source'; go.disabled = false; toast('The source files could not be read. Try again.'); } } }, 'Download source');
-  $('#xp').replaceChildren(h('div', { style: 'grid-column:1/-1;max-width:640px' }, h('h2', {}, 'Open source'), h('p', {}, 'Type motion studio is free to use, copy, change and share under the MIT licence, for personal and commercial work. What you make with it is yours.'), h('p', {}, 'The source is plain HTML and JavaScript with no build step. Unzip it, put the folder on any web host, and it runs. The README explains how to add your own effects.'), h('p', { className: 'note' }, 'Includes mp4-muxer (MIT), gifenc (MIT), TeX Gyre Heros (GUST Font License) and outlines from Roboto Flex, Anybody and Fraunces (SIL Open Font License).'), h('div', { className: 'go' }, go, btn('Close', () => $('#dlg').close())))); $('#dlg').showModal();
-}
-const SRC = [['index.html', 'source/index.txt'], ...['engine.js', 'renderer.js', 'render-worker.js', 'effects-type.js', 'effects-physics.js', 'effects-paths.js', 'effects-variable.js', 'systems.js', 'systems-more.js', 'systems-studio.js', 'effects-gpu.js', 'effects-gpu-more.js', 'gallery.js', 'export.js', 'ae.js', 'app.js', 'lib/mp4-muxer.js', 'lib/gifenc.esm.js', 'fonts/flex.js', 'fonts/any.js', 'fonts/fraunit.js', 'fonts/heros-400.woff2', 'fonts/heros-700.woff2', 'fonts/heroscn-400.woff2', 'fonts/heroscn-700.woff2', 'fonts/index.js', ...Object.values(FONT_FILES).flat().map(f => `fonts/web/${f[0]}.woff2`), 'posters/index.js', ...Array.from({ length: Math.ceil(POSTERS.length / 12) }, (_, i) => `posters/${i}.webp`)].map(f => [f]), ['README.md', 'source/README.md'], ['LICENSE.txt', 'source/LICENSE.txt'], ['NOTICE.txt', 'source/NOTICE.txt']];
-$('#oss').onclick = about;
 // Every export gets a drawing thread of its own. When it is done, or cancelled, the thread is closed and all of its memory comes back at once.
 async function make(D, o, tick) {
   if (!OWN) return new Promise((ok, no) => { const f = makeRenderer(m => { if (m.t === 'tick') tick(m.p, m.pic); else if (m.t === 'made') m.err ? no(new Error(m.err)) : ok(m.blob); }); halt = () => f({ t: 'stop' }); f({ t: 'make', S: D, o, u: U }); });
   let T, stop, off = false; const cancelled = new Promise(r => stop = r); halt = () => { off = true; stop(null); };
   try {
-    const out = new Promise((ok, no) => { thread(m => { if (m.t === 'tick') { if (!off) tick(m.p, m.pic); m.pic?.close?.(); } else if (m.t === 'made') m.err ? no(new Error(m.err)) : ok(m.blob); }).then(async t => { T = t; if (off) return ok(null); if (o.format === 'mp4' && !T.ready.video && window.VideoEncoder) { OWN = false; return make(D, o, tick).then(ok, no); } T.fail = () => no(new Error('This device ran out of memory. Try Full HD, or a shorter loop.')); T.full = o.format === 'ae'; const used = new Set([...D.els.map(e => e.src), D.bgi]); for (const [id, a] of assets) if (used.has(id) || a.kind === 'font') await lend(T, id, 4096); T.w.postMessage({ t: 'make', S: D, o, u: U }); }, () => { OWN = false; make(D, o, tick).then(ok, no); }); });
+    const out = new Promise((ok, no) => { thread(m => { if (m.t === 'tick') { if (!off) tick(m.p, m.pic); m.pic?.close?.(); } else if (m.t === 'made') m.err ? no(new Error(m.err)) : ok(m.blob); }).then(async t => { T = t; if (off) return ok(null); if (o.format === 'mp4' && !T.ready.video && window.VideoEncoder) { OWN = false; return make(D, o, tick).then(ok, no); } T.fail = () => no(new Error('This device ran out of memory. Try Full HD, or a shorter loop.')); if (!T.ready.gl && usesGL(D) && bootGL()) { OWN = false; return make(D, o, tick).then(ok, no); } const used = new Set([...D.els.map(e => e.src), D.bgi]); for (const [id, a] of assets) if (used.has(id) || a.kind === 'font') await lend(T.w, id, 4096, o.format === 'ae'); T.w.postMessage({ t: 'make', S: D, o, u: U }); }, () => { OWN = false; make(D, o, tick).then(ok, no); }); });
     return await Promise.race([out, cancelled]);
   } finally { T?.w.terminate(); }
 }
 let OWN = true;
 async function run() {
-  busy = true; halt = null; OWN = mode === 'thread'; if (mode !== 'wait') post({ t: 'release' }); stageJob = cardJob = 0; if (result) URL.revokeObjectURL(result.url); result = null; dialog('run'); const t0 = performance.now(), D = structuredClone(S), o = { ...X, blur: X.format === 'gif' ? 4 : X.format !== 'mp4' || X.quality === 1 ? 10 : X.quality > 1 ? 20 : 5 };
+  tidy(); busy = true; halt = null; OWN = mode === 'thread' || mode === 'both'; restJob = null; stageJob = cardJob = 0; if (result) URL.revokeObjectURL(result.url); result = null; dialog('run'); const t0 = performance.now(), D = structuredClone(S), o = { ...X, blur: X.format === 'gif' ? 4 : X.format !== 'mp4' || X.quality === 1 ? 10 : X.quality > 1 ? 20 : 5 };
   const tick = (p, c) => { const b = $('#bar'); if (!b) return; b.value = p; const s = (performance.now() - t0) / 1000, r = p > .03 ? Math.ceil(s / p - s) : 0; $('#eta').textContent = `${Math.round(p * 100)}%` + (r ? `, about ${r > 90 ? Math.round(r / 60) + ' min' : r + ' s'} left` : ''); if (c) pvC.getContext('2d').drawImage(c, 0, 0, pvC.width, pvC.height); };
   await new Promise(r => setTimeout(r, 40));
   try { const blob = X.format === 'json' ? new Blob([JSON.stringify(pack())], { type: 'application/json' }) : await make(D, o, tick); if (blob) { result = blob; result.url = URL.createObjectURL(blob); dialog('done'); } else dialog('idle', 'Export cancelled.'); }
-  catch (e) { console.error(e); dialog('idle', /memory|allocation|array length|too large/i.test(e.message) ? 'This device ran out of memory. Try Full HD, or a shorter loop.' : e.message || 'The export did not finish. Try a smaller size.'); } finally { busy = false; halt = null; dirty = true; sentS = null; if (mode === 'page') release(); }
+  catch (e) { console.error(e); dialog('idle', /memory|allocation|array length|too large/i.test(e.message) ? 'This device ran out of memory. Try Full HD, or a shorter loop.' : e.message || 'The export did not finish. Try a smaller size.'); } finally { busy = false; halt = null; dirty = true; sent.w = sent.l = null; if (draw?.local) release(); }
 }
 async function save() { const n = (S.name || 'design').normalize('NFKD').replace(/[^\w -]/g, '').trim().replace(/\s+/g, '-').toLowerCase() || 'design'; try { await saveFile(result, X.format === 'ae' ? `${n}-after-effects.zip` : `${n}.${X.format}`); toast('Saved.'); } catch (e) { if (e.code === 'declined') return; dialog('done', { host_unavailable: 'This app cannot save files. Open the studio in a browser.', rate_limited: 'A save is already open. Try again in a moment.', too_large: 'This file is too large to save here. Pick a smaller size.' }[e.code] || 'Saving is not available in this view. You can right-click or long-press the preview to save it.'); } }
 $('#export').onclick = () => { X.fps = S.fps; setPlay(false); const [w, hh] = [400 * Math.min(1, S.w / S.h), 400 * Math.min(1, S.h / S.w)]; pvC.width = w; pvC.height = hh; snap(S, U, w, hh).then(p => { if (p && !busy) pvC.getContext('2d').drawImage(p, 0, 0, pvC.width, pvC.height); }); dialog(); $('#dlg').showModal(); };
 $('#dlg').addEventListener('close', () => halt?.());
 
-boot(); mine(); route(); requestAnimationFrame(frame);
-window.__t = { get S() { return S; }, get mode() { return mode; }, get log() { return seen; }, stop: () => draw?.w.terminate(), openFx, add, addFiles, X, run, get result() { return result; } }; // handles for checks
+boot(); arrange(); mine(); route(); requestAnimationFrame(frame);
+window.__t = { get S() { return S; }, get mode() { return mode; }, get log() { return seen; }, test: m => post('w', m), stop: () => { mode = 'wait'; draw?.w?.terminate(); }, set gentle(v) { gentle = v; }, openFx, add, addFiles, X, run, get result() { return result; } }; // handles for checks
 }

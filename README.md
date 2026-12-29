@@ -1,31 +1,39 @@
-# Els Arlequins Typographic Studio
+# ELS ARLEQUINS TYPOGRAPHIC STUDIO
 
-Animated typography in the browser: poster systems, letter effects, 3D and distortion. Exports video, GIF, images and After Effects scripts.
+An open studio for typography in motion. 290 looping pieces: poster systems, glass and metal letters, physics, paths, 3D. Put in your own words, change everything, and export video, GIF, stills, frames or an After Effects script.
 
-## Run it
+**Open it:** https://enrifz.github.io/ELS-ARLEQUINS-TYPOGRAPHIC-STUDIO/
+
+![Harlequin](posters/share.jpg)
+
+Everything runs in the browser. There is no server and no account, and the files you add never leave your computer.
+
+## Run it yourself
 
 There is no build step. Serve the folder with any static web server and open `index.html`:
 
     python3 -m http.server 8000
 
-To publish it, upload the folder to any static host, for example GitHub Pages, Netlify or Cloudflare Pages.
+To publish your own copy, fork the repository and set **Settings > Pages > Source** to **GitHub Actions**. Every push to `main` puts the site online.
 
 ## How it is organised
 
 | File | What it holds |
 | --- | --- |
+| `app.js` | The page: gallery, editor, elements, saving, export window |
+| `renderer.js`, `render-worker.js` | Draws pictures on request in a background thread, so the interface never waits |
 | `engine.js` | Text layout, distance fields, WebGL passes, 3D surfaces, elements, final composite |
 | `effects-type.js` | Effects drawn letter by letter on the 2D canvas |
 | `effects-physics.js` | Rigid body and circle solvers, closed form mechanics |
 | `effects-paths.js` | Text along paths, bands that weave over and under |
 | `effects-variable.js` | Variable type (width and weight per letter) and modular type |
-| `systems.js`, `systems-more.js`, `systems-studio.js` | Typographic systems: layouts described as layers with keyframes |
 | `effects-gpu.js`, `effects-gpu-more.js` | Shader and 3D effects |
-| `gallery.js` | Gallery order, sections, colour palettes |
-| `fonts/flex.js`, `any.js`, `fraunit.js` | Letter outlines at several widths and weights, interpolated while drawing |
-| `export.js` | MP4, GIF, PNG sequence and ZIP |
-| `ae.js` | After Effects export |
-| `app.js` | Gallery, editor, saving |
+| `effects-glass.js` | Glass, steel and light, and the materials for pictures, shapes, text and 3D objects |
+| `systems.js`, `systems-more.js`, `systems-studio.js`, `systems-arlequins.js` | Typographic systems: layouts described as layers with keyframes |
+| `gallery.js` | Sections, their order, colour palettes |
+| `posters/` | Still pictures for the gallery, 12 to a sheet |
+| `fonts/` | Typefaces, and letter outlines at several widths and weights that are interpolated while drawing |
+| `export.js`, `ae.js` | MP4, GIF, PNG sequence and ZIP; After Effects export |
 
 ## Add a typographic system
 

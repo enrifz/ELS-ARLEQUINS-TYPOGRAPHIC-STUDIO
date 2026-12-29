@@ -15,6 +15,8 @@ const rgb = h => { h = (h || '#000000').replace('#', ''); return [0, 2, 4].map(i
 const mixc = (a, b, k) => { a = rgb(a); b = rgb(b); return '#' + a.map((x, i) => Math.round(lerp(x, b[i], clamp(k)) * 255).toString(16).padStart(2, '0')).join(''); };
 const PAGE = typeof document !== 'undefined'; // false inside render-worker.js, where canvases have no page
 const mk = (w, h) => { w = Math.max(1, Math.round(w)); h = Math.max(1, Math.round(h)); if (!PAGE) return new OffscreenCanvas(w, h); const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
+// a canvas that is reused every frame, so drawing takes no new memory
+const TMP = {}, tmp = (name, w, h) => { w = Math.max(1, Math.round(w)); h = Math.max(1, Math.round(h)); let c = TMP[name]; if (!c) { c = TMP[name] = mk(8, 8); c.getContext('2d', PAGE ? undefined : { willReadFrequently: true }); } if (c.width !== w || c.height !== h) { c.width = w; c.height = h; } else { const x = c.getContext('2d'); x.setTransform(1, 0, 0, 1, 0, 0); x.globalAlpha = 1; x.globalCompositeOperation = 'source-over'; x.clearRect(0, 0, w, h); } return c; };
 const loadJS = src => new Promise((ok, no) => { if (!PAGE) { try { importScripts(src); ok(); } catch (e) { no(e); } return; } const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = no; document.head.append(s); });
 
 const FONTS = [ // name, lightest, heaviest
@@ -40,7 +42,7 @@ async function fontLoad(name, weight = 400, text = 'Aa') { // resolves to true w
 const APPLE = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent); // elsewhere the name is often aliased to another face
 if (PAGE) document.documentElement.classList.toggle('apple', APPLE);
 const FAM = { Helvetica: (APPLE ? '"Helvetica Neue",' : '') + '"TeX Gyre Heros"', 'Helvetica Condensed': '"TeX Gyre Heros Cn"' };
-const fnt = (S, px) => `${S.weight} ${px}px ${FAM[S.font] || `"${S.font}"`}, "TeX Gyre Heros", Arial, sans-serif`;
+const fnt = (S, px) => `${S.weight} ${px}px ${FAM[S.font] || `"${S.font}"`}, "TeX Gyre Heros", Arial, sans-serif${FV[S.font] ? `, "v${FV[S.font]}"` : ''}`; // the version at the end makes canvases look the font up again after it has loaded
 const cas = (S, s) => S.caps === 'upper' ? s.toUpperCase() : S.caps === 'lower' ? s.toLowerCase() : s;
 const lines = S => { const l = cas(S, S.text).split('\n').map(x => x.trim()).filter(Boolean); return l.length ? l : [' ']; };
 const flat = S => lines(S).join(' ');
@@ -172,7 +174,7 @@ function sdf(src, max, puff) {
 // The 3D context is made the first time something needs it. If the graphics chip resets, everything is rebuilt; if it keeps failing, quality steps down.
 let glc = null, gl = null, glTried = false, ANI, PAR, MAXT = 4096, MAXR = 8192, lost = false, resets = 0, block = true; // block = false: a shader still compiling is skipped for now instead of waited for
 const LITE = !PAGE ? /lite/.test(location.search) : (navigator.deviceMemory || 8) <= 4 || /iPhone|iPad|Android/.test(navigator.userAgent) || (/Mac/.test(navigator.platform) && navigator.maxTouchPoints > 1);
-let TEXMAX = LITE ? 60e6 : 130e6, aaCap = 8, texSize = null, SYNC = false; // aaCap: most samples per pixel; texSize: keeps letter textures at one size while the picture around them is drawn smaller
+let TEXMAX = LITE ? 50e6 : 96e6, aaCap = 8, texSize = null, SYNC = false; // aaCap: most samples per pixel; texSize: keeps letter textures at one size while the picture around them is drawn smaller
 function bootGL() {
   if (glTried) return gl; glTried = true; const c = mk(16, 16); let g = null; try { g = c.getContext('webgl2', { premultipliedAlpha: true, antialias: false, alpha: true, powerPreference: 'high-performance' }); } catch { } if (!g) return null; glc = c; gl = g;
   MAXT = Math.min(gl.getParameter(gl.MAX_TEXTURE_SIZE), LITE ? 4096 : 8192); MAXR = gl.getParameter(gl.MAX_RENDERBUFFER_SIZE); const ext = () => { ANI = gl.getExtension('EXT_texture_filter_anisotropic'); PAR = gl.getExtension('KHR_parallel_shader_compile'); }; ext();
@@ -230,10 +232,10 @@ float sp(vec3 n,float k){ vec3 v=normalize(vec3(0.,0.,CZ)-wp); return pow(clamp(
 `;
 const F3F = `
 void main(){ vec3 n=normalize(nn); bool f=dot(n,vec3(0.,0.,CZ)-wp)>0.; if((PS==1&&f)||(PS==2&&!f)) discard; if(!f) n=-n; o=F3(q,wp,n,id,f); if(o.a<.004) discard; }`;
-const progs = {}; let compiling = null, urgent = false;
+const progs = {}; let compiling = null, urgent = false, progAt = 0;
 function prog(id, vs, fs) {
   let e = progs[id]; if (!e && !block && !urgent && compiling && progs[compiling] && !progs[compiling].U) return null; // in the background one shader is compiled at a time
-  if (!e) { const p = gl.createProgram(), sh = [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]].map(([ty, src]) => { const x = gl.createShader(ty); gl.shaderSource(x, src); gl.compileShader(x); gl.attachShader(p, x); return x; }); gl.linkProgram(p); e = progs[id] = { p, sh, U: null }; compiling = id; }
+  if (!e) { const p = gl.createProgram(), sh = [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]].map(([ty, src]) => { const x = gl.createShader(ty); gl.shaderSource(x, src); gl.compileShader(x); gl.attachShader(p, x); return x; }); gl.linkProgram(p); e = progs[id] = { p, sh, U: null }; compiling = id; const old = Object.keys(progs); if (old.length > 18) { const k = old.sort((a, b) => (progs[a].at || 0) - (progs[b].at || 0)).find(k => k !== id && k !== 'post'); gl.deleteProgram(progs[k].p); delete progs[k]; } } e.at = ++progAt; // only the shaders used last stay on the graphics chip
   if (!e.U) {
     if (!block && PAR && !gl.getProgramParameter(e.p, PAR.COMPLETION_STATUS_KHR)) return null;
     if (!gl.getProgramParameter(e.p, gl.LINK_STATUS) && !gl.isContextLost()) console.error(id, gl.getProgramInfoLog(e.p), ...e.sh.map(x => gl.getShaderInfoLog(x)));
@@ -264,7 +266,7 @@ function uniforms({ p, U }, W, H, { T, D, t = 0, S, P = [], N, NN = 0, Z = 1, AA
 // how heavy a shader is per pixel; large pictures are drawn in bands so that no single step keeps the graphics chip busy for long
 const COST = { solid: 9, longshadow: 5, focus: 4, rays: 4, smear: 4, network: 2.5, blobs: 2, melt: 1.5, mercury: 2, engrave: 1.6, inflate: 1.6, voronoi: 2, flute: 1.4, mosaic: 1.6, post: 2 };
 const fit2 = (W, H) => { if (glc.width !== W || glc.height !== H) { glc.width = W; glc.height = H; } };
-function glRun(id, src, W, H, o) { const pr = prog(id, VERT, HEAD + src + FOOT); if (!pr) return false; fit2(W, H); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, W, H); gl.disable(gl.BLEND); gl.disable(gl.DEPTH_TEST); uniforms(pr, W, H, o); const n = Math.min(64, Math.ceil(W * H * (o.AA || 1) * (COST[id] || 1) / 6e6)); if (n < 2) gl.drawArrays(gl.TRIANGLES, 0, 3); else { gl.enable(gl.SCISSOR_TEST); for (let i = 0; i < n; i++) { const y = Math.floor(i * H / n); gl.scissor(0, y, W, Math.floor((i + 1) * H / n) - y); gl.drawArrays(gl.TRIANGLES, 0, 3); settle(); } gl.disable(gl.SCISSOR_TEST); } if (SYNC && n < 2) settle(); return true; }
+function glRun(id, src, W, H, o) { const pr = prog(id, VERT, HEAD + src + FOOT); if (!pr) return false; fit2(W, H); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, W, H); gl.disable(gl.BLEND); gl.disable(gl.DEPTH_TEST); uniforms(pr, W, H, o); const n = Math.min(64, Math.ceil(W * H * (o.AA || 1) * (COST[id] || 1) / 4e6)); if (n < 2) gl.drawArrays(gl.TRIANGLES, 0, 3); else { gl.enable(gl.SCISSOR_TEST); for (let i = 0; i < n; i++) { const y = Math.floor(i * H / n); gl.scissor(0, y, W, Math.floor((i + 1) * H / n) - y); gl.drawArrays(gl.TRIANGLES, 0, 3); settle(); } gl.disable(gl.SCISSOR_TEST); } if (SYNC && n < 2) settle(); return true; }
 let ms = null;
 function msaa(W, H) {
   if (ms && ms.W === W && ms.H === H) return ms; ms = ms || { f: gl.createFramebuffer(), c: gl.createRenderbuffer(), d: gl.createRenderbuffer() }; ms.W = W; ms.H = H; const n = Math.min(W * H > 5e6 ? 2 : W * H > 4e5 ? 4 : 8, gl.getParameter(gl.MAX_SAMPLES));
@@ -346,7 +348,7 @@ function elShape(c, e, b) { // the element on its own, centred
   else if (e.type === 'shape') { c.save(); c.scale(b.w / 100, b.w / 100); c.translate(-50, -50); c.fillStyle = e.col; c.fill(shapePath(e.src), 'evenodd'); c.restore(); }
   else if (e.type === 'text') { const s = textEl(e), L = s.text.split('\n'), px = b.h / L.length / 1.15; c.fillStyle = e.col; L.forEach((l, i) => mid(c, s, l, 0, -b.h / 2 + (i + .5) * px * 1.15, px)); }
   else { const im = assets.get(e.src)?.img; if (im) {
-    if (e.tint) { const t = mk(b.w, b.h), x = t.getContext('2d'); x.drawImage(im, 0, 0, t.width, t.height); x.globalCompositeOperation = 'source-in'; x.fillStyle = e.col; x.fillRect(0, 0, t.width, t.height); c.drawImage(t, -b.w / 2, -b.h / 2, b.w, b.h); }
+    if (e.tint) { const t = tmp('tint', b.w, b.h), x = t.getContext('2d'); x.drawImage(im, 0, 0, t.width, t.height); x.globalCompositeOperation = 'source-in'; x.fillStyle = e.col; x.fillRect(0, 0, t.width, t.height); c.drawImage(t, -b.w / 2, -b.h / 2, b.w, b.h); }
     else c.drawImage(im, -b.w / 2, -b.h / 2, b.w, b.h); } }
 }
 
@@ -414,9 +416,9 @@ function finish(out, S, u, W, H) {
 }
 // the same picture as render() with motion blur, one sub-frame at a time; alive() is asked in between, so newer work can take over
 async function renderSoft(out, S, u, W, H, q, blur, alive, run) {
-  W = Math.max(2, Math.round(W)); H = Math.max(2, Math.round(H)); if (!(S.mb > 0)) blur = 1; const one = mk(W, H), dt = S.mb / (S.dur * S.fps), c = out.getContext('2d'), idle = ms => new Promise(r => setTimeout(r, ms)); if (out.width !== W || out.height !== H) { out.width = W; out.height = H; } c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = 1; c.globalCompositeOperation = 'source-over'; c.clearRect(0, 0, W, H);
+  W = Math.max(2, Math.round(W)); H = Math.max(2, Math.round(H)); if (!(S.mb > 0)) blur = 1; const one = tmp('one', W, H), dt = S.mb / (S.dur * S.fps), c = out.getContext('2d'), idle = ms => new Promise(r => setTimeout(r, ms)); if (out.width !== W || out.height !== H) { out.width = W; out.height = H; } c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = 1; c.globalCompositeOperation = 'source-over'; c.clearRect(0, 0, W, H);
   for (let i = 0; i < blur; i++) { const v = blur > 1 ? fract(u + dt * ((i + .5) / blur - .5) + 1) : u; for (let k = 0; !run(() => core(one, S, v, W, H, q)); k++) { await idle(16); if (!alive() || k > 400) return false; } if (S.clear) { c.globalCompositeOperation = 'lighter'; c.globalAlpha = 1 / blur; } else c.globalAlpha = 1 / (i + 1); c.drawImage(one, 0, 0); await idle(0); if (!alive()) return false; }
   c.globalAlpha = 1; c.globalCompositeOperation = 'source-over'; for (let k = 0; !run(() => finish(out, S, u, W, H)); k++) { await idle(16); if (!alive() || k > 400) return false; } return true;
 }
 // hand memory back after an export or when the tab goes to the background
-function release() { if (acc) { acc.width = acc.height = 1; } if (wait) { wait.width = wait.height = 1; } if (gl && !lost) { trimTex(TEXMAX * .25); if (ms && ms.W * ms.H > 2e6) { gl.deleteFramebuffer(ms.f); gl.deleteRenderbuffer(ms.c); gl.deleteRenderbuffer(ms.d); ms = null; } if (postTex) { gl.deleteTexture(postTex); postTex = null; } if (glc.width * glc.height > 2e6) glc.width = glc.height = 16; } covC.clear(); }
+function release() { if (acc) { acc.width = acc.height = 1; } if (wait) { wait.width = wait.height = 1; } if (gl && !lost) { trimTex(TEXMAX * .25); if (ms && ms.W * ms.H > 2e6) { gl.deleteFramebuffer(ms.f); gl.deleteRenderbuffer(ms.c); gl.deleteRenderbuffer(ms.d); ms = null; } if (postTex) { gl.deleteTexture(postTex); postTex = null; } if (glc.width * glc.height > 2e6) glc.width = glc.height = 16; } covC.clear(); for (const k in TMP) { TMP[k].width = TMP[k].height = 1; delete TMP[k]; } }
