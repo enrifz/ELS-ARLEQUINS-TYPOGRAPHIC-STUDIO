@@ -157,3 +157,13 @@ function drawMat(c, e, b, W, H, u) { // c is already moved to the element's cent
 }
 const matEl = {}; Object.assign(COST, { 'mat-solid': 5, 'mat-cut': 2, 'mat-paint': 1 });
 addEventListener('type-gl-restored', () => { matBg = null; });
+
+// poured metal: bands of light run along the letters and gather at their edges
+E('g-metal', 'Liquid metal', 'Arlequins', { text: 'Circ\nus', font: 'UnifrakturCook', weight: 700, margin: .06, track: -.01, lead: .86, dur: 9 },
+  [['k', 'Bands', .3, 5, .01, 1.15], ['bev', 'Edge depth', .01, .2, .002, .05], ['pull', 'Edge pull', 0, 3, .01, 1.15], ['flow', 'Flow', 0, 2, .01, .62], ['sp', 'Speed', 1, 5, 1, 1], ['ang', 'Direction', 0, 360, 1, 62], ['disp', 'Colour fringe', 0, 1, .01, .12], ['rim', 'Rim', 0, 1, .01, .8], ['fat', 'Weight', -.02, .03, .001, .002]],
+  [['Poured', {}], ['Fine bands', { k: 2.6, bev: .035 }], ['Slow and dark', { k: .6, pull: 1.8 }], ['Mercury', { flow: 1.4, bev: .09, disp: 0 }], ['Oil', { disp: .8, k: 1.6 }]],
+  { sdf: 1, aa: 3, frag: STUDIO + `float band(float x){ x=fract(x); float a=smoothstep(0.,.34,x)*(1.-smoothstep(.5,.545,x)); float b=smoothstep(.6,.9,x)*(1.-smoothstep(.975,1.,x)); return .035+.62*a*a+.93*b; }
+    float wob(vec2 q){ float a=TAU*t; return sin(q.x*5.1+sin(q.y*3.7+a)*1.3)*.5+sin(q.y*6.3-q.x*2.2+cos(q.x*2.9-a)*1.7)*.5; }
+    vec4 fx(vec2 v){ vec2 q=(v-.5)*R/M(); float d=sd(v)-P[8], w=1.35/M(); if(d>w) return vec4(0.); float e=clamp(-d/P[1],0.,1.), b=1.-e; float a=radians(P[5]); vec2 dir=vec2(cos(a),sin(a)); float f=dot(q,dir)*P[0]*1.9+wob(q)*.16*P[3]*(.35+.65*e)+b*b*P[2]*.62-t*P[4]; vec2 g=gd(v); g/=max(length(g),1e-4); f+=dot(g,dir)*b*.17; float s=P[6]*.045*(.4+b);
+      vec3 c=vec3(band(f+s),band(f),band(f-s)); float r=smoothstep(.0105,.003,abs(d+.0062))*(.35+.65*clamp(.5-.6*dot(g,normalize(vec2(-.4,-.8))),0.,1.)); c=mix(c,vec3(.94),r*P[7]*.75); c=clamp(c,0.,1.); vec3 lo=mix(vec3(0.),A,dark()?.6:.0), hi=dark()?B:vec3(1.); return pm(mix(lo,hi,c),smoothstep(w,-w,d)); }` });
+COST['g-metal'] = 1.4;

@@ -217,3 +217,7 @@ Space Mono: Copyright 2016 The Space Mono Project Authors (https://github.com/go
 Caveat Brush: Copyright 2015 Google Inc. All Rights Reserved.
 Pacifico: Copyright 2018 The Pacifico Project Authors (https://github.com/googlefonts/Pacifico)
 UnifrakturCook: Copyright (c) 2010, j. 'mach' wust, with Reserved Font Name UnifrakturCook.
+
+
+=== brand/ ===
+The Els Arlequins name, logo, monogram and serif mark belong to Els Arlequins and are not covered by the MIT licence of the code.

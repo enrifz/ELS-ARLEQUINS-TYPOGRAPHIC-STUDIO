@@ -1,10 +1,10 @@
-# ELS ARLEQUINS TYPOGRAPHIC STUDIO
+![Els Arlequins Creative Circus](posters/share.jpg)
 
-An open studio for typography in motion. 290 looping pieces: poster systems, glass and metal letters, physics, paths, 3D. Put in your own words, change everything, and export video, GIF, stills, frames or an After Effects script.
+# ELS ARLEQUINS CREATIVE CIRCUS, Typographic Studio
+
+An open studio for typography in motion. 291 looping pieces: poster systems, glass and metal letters, physics, paths, 3D. Put in your own words, change everything, and export video, GIF, stills, frames or an After Effects script.
 
 **Open it:** https://enrifz.github.io/ELS-ARLEQUINS-TYPOGRAPHIC-STUDIO/
-
-![Harlequin](posters/share.jpg)
 
 Everything runs in the browser. There is no server and no account, and the files you add never leave your computer.
 
@@ -31,6 +31,7 @@ To publish your own copy, fork the repository and set **Settings > Pages > Sourc
 | `effects-glass.js` | Glass, steel and light, and the materials for pictures, shapes, text and 3D objects |
 | `systems.js`, `systems-more.js`, `systems-studio.js`, `systems-arlequins.js` | Typographic systems: layouts described as layers with keyframes |
 | `gallery.js` | Sections, their order, colour palettes |
+| `brand/` | The Els Arlequins logo, monogram and serif mark, and the paper, carbon and ink textures |
 | `posters/` | Still pictures for the gallery, 12 to a sheet |
 | `fonts/` | Typefaces, and letter outlines at several widths and weights that are interpolated while drawing |
 | `export.js`, `ae.js` | MP4, GIF, PNG sequence and ZIP; After Effects export |
@@ -65,4 +66,4 @@ vfill(c, S.fg, () => {
 
 ## Licence
 
-MIT, see `LICENSE`. Third party notices are in `NOTICE.txt`.
+The code is MIT, see `LICENSE`. The Els Arlequins name, logo, monogram and serif mark (`brand/*.svg`) identify the studio and are not part of that licence: use your own if you publish a changed copy. Third party notices are in `NOTICE.txt`.
