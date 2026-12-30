@@ -31,7 +31,7 @@ To publish your own copy, fork the repository and set **Settings > Pages > Sourc
 | `effects-glass.js` | Glass, steel and light, and the materials for pictures, shapes, text and 3D objects |
 | `systems.js`, `systems-more.js`, `systems-studio.js`, `systems-arlequins.js` | Typographic systems: layouts described as layers with keyframes |
 | `gallery.js` | Sections, their order, colour palettes |
-| `brand/` | The Els Arlequins logo, monogram and serif mark, and the paper, carbon and ink textures |
+| `brand/` | The Els Arlequins logo, monogram, logo grid and serif mark |
 | `posters/` | Still pictures for the gallery, 12 to a sheet |
 | `fonts/` | Typefaces, and letter outlines at several widths and weights that are interpolated while drawing |
 | `export.js`, `ae.js` | MP4, GIF, PNG sequence and ZIP; After Effects export |

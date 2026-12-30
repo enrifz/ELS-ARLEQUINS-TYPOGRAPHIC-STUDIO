@@ -76,7 +76,7 @@ new IntersectionObserver(([e]) => $('.bar').classList.toggle('stuck', !e.isInter
 if (['grid', 'list'].includes(kept.view)) view = kept.view;
 $('#home').onclick = e => { e.preventDefault(); $('#gal').scrollTo({ top: 0, behavior: still ? 'auto' : 'smooth' }); }; const glideTo = q => $('#gal').scrollTo({ top: $(q).offsetTop - 54, behavior: still ? 'auto' : 'smooth' });
 $('#toWork').onclick = () => glideTo(view === 'list' ? '#index' : '#work'); $('#toInfo').onclick = () => glideTo('#info');
-const shade1 = d => { document.documentElement.dataset.look = d ? 'dark' : ''; document.querySelector('meta[name=theme-color]').content = d ? '#2b2d2b' : '#c9c9c8'; }; shade1(kept.dark); $('#look2').onclick = () => { keep({ dark: !kept.dark }); soft(() => shade1(kept.dark)); };
+const shade1 = d => { document.documentElement.dataset.look = d ? 'dark' : ''; document.querySelector('meta[name=theme-color]').content = d ? '#1c1c1c' : '#ffffff'; }; shade1(kept.night); $('#look2').onclick = () => { keep({ night: !kept.night }); soft(() => shade1(kept.night)); };
 let tryTimer; $('#try').oninput = e => { clearTimeout(tryTimer); tryTimer = setTimeout(() => { tryT = e.target.value.trim(); $('#work').classList.toggle('own', !!tryT); if (look) { const f = look.f; look.f = null; peek(f); } cards.forEach(c => { c.S.text = tryT ? fit(c.f.id, tryT) : c.f.d.text; c.stale = 1; c.v++; if (!onView.has(c) || !tryT) free(c); }); }, 160); };
 async function mine() {
   const db = await DB, all = []; if (db) await new Promise(done => { try { const q = db.transaction('d').objectStore('d').openCursor(); q.onsuccess = () => { const c = q.result; if (!c) return done(); const d = c.value; if (!/^draft/.test(d.id)) all.push({ id: d.id, ts: d.ts, thumb: d.thumb, S: { name: d.S.name } }); c.continue(); }; q.onerror = done; } catch { done(); } }); // one at a time, so large designs never hold up the page
@@ -264,7 +264,7 @@ async function lend(w, id, top, full) { const a = assets.get(id); if (!w || !a) 
 async function boot() {
   let T = null; try { T = await thread(got); } catch { }
   draw = {}; if (T) { draw.w = T.w; draw.gl = T.ready.gl; T.fail = restart; for (const id of assets.keys()) await lend(T.w, id, 2048); } if (!T || !T.ready.gl) { draw.local = makeRenderer(got); if (!bootGL()) { draw.gl = !!T; no3d(); } }
-  if (gentle) { post(T ? 'w' : 'l', { t: 'gentle' }); liveMax = 0; } mode = !T ? 'page' : draw.local && !draw.gl ? 'both' : 'thread'; stageJob = cardJob = 0; sent.w = sent.l = null; dirty = true; cards.forEach(c => { c.sent = -1; }); metal.sent = -1;
+  if (gentle) { post(T ? 'w' : 'l', { t: 'gentle' }); liveMax = 0; } mode = !T ? 'page' : draw.local && !draw.gl ? 'both' : 'thread'; stageJob = cardJob = 0; sent.w = sent.l = null; dirty = true; cards.forEach(c => { c.sent = -1; });
 }
 const no3d = () => toast('This browser has 3D graphics switched off, so the distortion and 3D effects show plain type.');
 function restart() { // a stuck or crashed thread is replaced; an effect that does it twice is left alone until its settings change
@@ -294,34 +294,25 @@ function askRest() { restAt = 0; if (broken.get(S.fx) > 2) return; const l = onS
 // the picture from the gallery stands in until the first frame is ready
 function hold() { const ph = $('#ph'), f = byId[S.fx], own = S.text !== f.d.text || S.els.length || S.clear || S.bg !== (f.d.bg || BASE.bg) || Object.keys(S.params).length; wrap.style.backgroundColor = S.clear ? '' : S.bg; ph.hidden = !!own; if (!own) { poster(ph, S.fx); U = momentOf(S.fx); } for (const k in stages) stages[k].classList.remove('on'); sent.w = sent.l = null; restAt = 0; again = false; stageJob = 0; restJob = null; }
 
-// the monogram on the carbon sheet: a construction drawing that fills with liquid metal while it is on screen
-const metal = { k: 'metal', f: byId['g-metal'], el: $('#metal'), pic: $('#metal'), cv: null, S: null, live: false, stale: 1, v: 0, sent: -1 };
-async function pour() {
-  if (metal.S || still || gentle) return; const img = new Image(); img.src = 'brand/ea.svg' + ver; try { await img.decode(); } catch { return; } assets.set('brand-ea', { kind: 'img', name: 'Monogram', url: img.src, img }); assetV++; await lend(draw?.w, 'brand-ea', 1400);
-  metal.S = fresh('g-metal', { text: '', clear: true, w: 1920, h: 955, params: { bev: .03, k: .8 }, els: [mkEl({ type: 'img', src: 'brand-ea', place: 'fx', s: 1.995 })] }); if (metal.near) onView.add(metal);
-}
-$('#metal').onclick = () => openFx('g-metal');
-new IntersectionObserver(([e]) => { metal.near = e.isIntersecting; if (!e.isIntersecting) return rest(metal); if (metal.S) onView.add(metal); else pour(); }, { rootMargin: '120px' }).observe($('#metal'));
-
 // tracking: from the pointer to the pictures around it, with their coordinates
 const trail = { x: 0, y: 0, at: 0, new: false, on: false, el: $('#track') }, NS = 'http://www.w3.org/2000/svg', mark = (t, p) => { const e = document.createElementNS(NS, t); if (p) trail.el.append(e); return e; };
 trail.box = mark('rect', 1); trail.own = mark('text', 1); trail.set = Array.from({ length: 4 }, () => ({ line: mark('line', 1), rect: mark('rect', 1), text: mark('text', 1) }));
 if (!still && matchMedia('(hover:hover) and (pointer:fine)').matches) { $('#gal').addEventListener('pointermove', e => { if (e.pointerType !== 'mouse') return; trail.x = e.clientX; trail.y = e.clientY; trail.at = performance.now(); trail.new = true; trail.off = !e.target.closest?.('#work'); }, { passive: true }); $('#gal').addEventListener('pointerleave', () => { trail.off = true; trail.new = true; }); }
 function follow(now) {
   const show = trail.at && !trail.off && now - trail.at < 1600 && view !== 'list'; if (show !== trail.on) { trail.on = show; trail.el.classList.toggle('on', show); } if (!show || (!trail.new && now - scrolled > 60)) return; trail.new = false;
-  const put = (e, o) => { for (const k in o) e.setAttribute(k, o[k]); }, { x, y } = trail, L = []; let hit = null; onView.forEach(c => { if (c === metal || c === look) return; const b = c.pic.getBoundingClientRect(); if (!b.width) return; if (x >= b.left && x <= b.right && y >= b.top && y <= b.bottom) { hit = b; return; } const px = Math.abs(x - b.left) < Math.abs(x - b.right) ? b.left : b.right, py = Math.abs(y - b.top) < Math.abs(y - b.bottom) ? b.top : b.bottom; L.push([Math.hypot(px - x, py - y), px, py, b]); }); L.sort((a, b) => a[0] - b[0]);
+  const put = (e, o) => { for (const k in o) e.setAttribute(k, o[k]); }, { x, y } = trail, L = []; let hit = null; onView.forEach(c => { if (c === look) return; const b = c.pic.getBoundingClientRect(); if (!b.width) return; if (x >= b.left && x <= b.right && y >= b.top && y <= b.bottom) { hit = b; return; } const px = Math.abs(x - b.left) < Math.abs(x - b.right) ? b.left : b.right, py = Math.abs(y - b.top) < Math.abs(y - b.bottom) ? b.top : b.bottom; L.push([Math.hypot(px - x, py - y), px, py, b]); }); L.sort((a, b) => a[0] - b[0]);
   const b = hit || { left: x - 9, top: y - 9, width: 18, height: 18 }, m = hit ? 5 : 0; put(trail.box, { x: b.left - m + .5, y: b.top - m + .5, width: b.width + 2 * m, height: b.height + 2 * m }); put(trail.own, { x: b.left - m, y: b.top - m - 5 }); trail.own.textContent = `X:${Math.round(x)} Y:${Math.round(y)}`;
   trail.set.forEach((t, i) => { const q = L[i]; for (const k in t) t[k].style.display = q ? '' : 'none'; if (!q) return; const [, px, py, r] = q; put(t.line, { x1: x, y1: y, x2: px, y2: py }); put(t.rect, { x: px - 4.5, y: py - 4.5, width: 9, height: 9 }); put(t.text, { x: px === r.left ? px + 9 : px - 9, y: py === r.top ? py - 8 : py + 17, 'text-anchor': px === r.left ? 'start' : 'end' }); t.text.textContent = `X:${Math.round(px)} Y:${Math.round(py)}`; });
 }
 
 /* ---------- loop ---------- */
-let gt = 0, turn = 0, clock = 0, scrolled = 0, cardMs = 9, picked = 0, over = null; const ASK = new Map([...cards, metal].map(c => [c.k, c]));
+let gt = 0, turn = 0, clock = 0, scrolled = 0, cardMs = 9, picked = 0, over = null; const ASK = new Map(cards.map(c => [c.k, c]));
 $('#gal').addEventListener('scroll', () => { scrolled = performance.now(); }, { passive: true, capture: true });
 $('#gal').addEventListener('pointerover', e => { over = e.target.closest?.('.card')?.card || null; }, { passive: true });
 // which cards move: the one under the pointer, then the ones nearest to the middle of the window. The rest show their still picture.
 function pick(now) {
-  picked = now; const max = still ? 0 : liveMax, own = !!tryT, mx = innerWidth / 2, my = innerHeight / 2, all = [...onView].filter(c => !c.el.hidden && !(c.bad > 2) && !(broken.get(c.f.id) > 2)).map(c => { const r = c.pic.getBoundingClientRect(), dx = r.left + r.width / 2 - mx, dy = r.top + r.height / 2 - my; return [c, c === metal ? -2 : c === over || c === look ? -1 : r.width ? Math.hypot(dx * .7, dy) * (c.live ? .85 : 1) : 1e9]; }).sort((a, b) => a[1] - b[1]);
-  const room = own ? Math.max(max, 24) : gentle ? (over ? 1 : 0) + (look && onView.has(look) ? 1 : 0) : max && max + (onView.has(metal) ? 1 : 0), on = new Set(all.slice(0, room).map(a => a[0])); onView.forEach(c => { if (!on.has(c) && c.slot) free(c); }); for (const c of on) if (!c.slot) { const l = lane(c.S); let s = pool[l].find(s => !s.c); if (!s) { if (pool[l].length > 26) continue; s = { id: l + pool[l].length, l }; s.el = give(l, s.id); pool[l].push(s); } s.c = c; c.slot = s; c.live = false; c.stale = 1; s.el.classList.remove('on'); c.pic.append(s.el); }
+  picked = now; const max = still ? 0 : liveMax, own = !!tryT, mx = innerWidth / 2, my = innerHeight / 2, all = [...onView].filter(c => !c.el.hidden && !(c.bad > 2) && !(broken.get(c.f.id) > 2)).map(c => { const r = c.pic.getBoundingClientRect(), dx = r.left + r.width / 2 - mx, dy = r.top + r.height / 2 - my; return [c, c === over || c === look ? -1 : r.width ? Math.hypot(dx * .7, dy) * (c.live ? .85 : 1) : 1e9]; }).sort((a, b) => a[1] - b[1]);
+  const room = own ? Math.max(max, 24) : gentle ? (over ? 1 : 0) + (look && onView.has(look) ? 1 : 0) : max, on = new Set(all.slice(0, room).map(a => a[0])); onView.forEach(c => { if (!on.has(c) && c.slot) free(c); }); for (const c of on) if (!c.slot) { const l = lane(c.S); let s = pool[l].find(s => !s.c); if (!s) { if (pool[l].length > 26) continue; s = { id: l + pool[l].length, l }; s.el = give(l, s.id); pool[l].push(s); } s.c = c; c.slot = s; c.live = false; c.stale = 1; s.el.classList.remove('on'); c.pic.append(s.el); }
 }
 function free(c) { if (c.slot) { c.slot.el.remove(); c.slot.el.classList.remove('on'); c.slot.c = null; c.slot = null; } c.live = false; c.stale = 1; }
 function frame(now) {
@@ -333,7 +324,7 @@ function frame(now) {
     const s = $('#scrub'); if (s.at !== U) { s.at = U; if (document.activeElement !== s || playing) s.value = U; pct(s); $('#tt').textContent = `${(U * S.dur).toFixed(2)} / ${S.dur} s`; }
   } else {
     follow(now); if (!still) gt += dt; clock += dt; if (cardJob || clock < 1 / 40 || !onView.size) return; const moving = now - scrolled < 140; if (!moving && now - picked > 220) pick(now); // while scrolling, only cards that already move keep moving
-    const vis = [...onView].filter(c => c.slot && !(c.bad > 2) && (c.live ? !still || c.stale : !moving)); if (!vis.length) return; if (metal.slot && vis.includes(metal) && (metal.even = !metal.even || vis.length < 2)) { const w = Math.min(LITE ? 700 : 1100, Math.round(metal.el.clientWidth * Math.min(devicePixelRatio || 1, 2))), o = { k: 'metal', v: metal.v, to: metal.slot.id, u: fract(momentOf('g-metal') + (metal.live ? (gt - metal.t0) / metal.S.dur : 0)) }, l = metal.slot.l; if (metal.sent !== metal.v || l === 'l') { o.S = metal.S; metal.sent = metal.v; } clock = 0; cardJob = { t: now }; return post(l, { t: 'cards', w, h: Math.round(w * 955 / 1920), q: 760, ms: 12, list: [o] }); } if (metal.slot) vis.splice(vis.indexOf(metal) >>> 0, 1); if (!vis.length) return; clock = 0; cardMs = clamp(cardMs + (late > pace * 1.4 ? -1 : .1), 3, LITE ? 6 : 11);
+    const vis = [...onView].filter(c => c.slot && !(c.bad > 2) && (c.live ? !still || c.stale : !moving)); if (!vis.length) return; clock = 0; cardMs = clamp(cardMs + (late > pace * 1.4 ? -1 : .1), 3, LITE ? 6 : 11);
     const l = vis.some(c => c.slot.l === 'l') && (turn & 1 || !vis.some(c => c.slot.l === 'w')) ? 'l' : 'w', mine = vis.filter(c => c.slot.l === l), list = mine.filter(c => c.stale).slice(0, 2), live = mine.filter(c => !c.stale); for (let i = 0; i < Math.min(live.length, 9); i++) list.push(live[(turn + i) % live.length]); turn += Math.max(1, Math.min(live.length, 9));
     if (!list.length) return; const w = Math.min(LITE ? 300 : list.includes(look) ? 560 : 400, Math.round((list[0].pic.clientWidth || 240) * Math.min(devicePixelRatio || 1, 1.5))); cardJob = { t: now };
     post(l, { t: 'cards', w, h: w * 1.25, ms: l === 'l' ? 5 : moving ? cardMs / 2 : cardMs, list: list.map(c => { const o = { k: c.k, v: c.v, to: c.slot.id, u: fract(momentOf(c.f.id) + (c.live ? (gt - c.t0) / c.S.dur : 0)) }; if (c.sent !== c.v || l === 'l') { o.S = c.S; c.sent = c.v; } return o; }) });
